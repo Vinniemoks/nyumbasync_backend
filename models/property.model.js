@@ -352,8 +352,8 @@ propertySchema.virtual('primaryImage').get(function() {
 });
 
 propertySchema.virtual('rentDisplay').get(function() {
-  if (!this.rent) return null;
-  return `${this.rent.currency} ${this.rent.amount?.toLocaleString()}/${this.rent.paymentFrequency}`;
+  if (!this.rent?.amount) return null;
+  return `${this.rent.currency || 'KES'} ${this.rent.amount?.toLocaleString()}/${this.rent.paymentFrequency || 'monthly'}`;
 });
 
 propertySchema.virtual('depositAmount').get(function() {
@@ -417,7 +417,8 @@ propertySchema.methods.calculateInvestmentMetrics = function() {
   
   const totalInvestment = this.investment.purchasePrice + (this.investment.renovationCosts || 0);
   const annualIncome = (this.investment.actualRentalIncome || this.investment.projectedRentalIncome || 0) * 12;
-  const totalExpenses = Object.values(this.investment.expenses || {}).reduce((sum, val) => sum + (val || 0), 0);
+  const spent = this.investment.expenses || {};
+  const totalExpenses = ['propertyTax', 'insurance', 'maintenance', 'utilities', 'management', 'other'].reduce((sum, key) => sum + (Number(spent[key]) || 0), 0);
   const noi = annualIncome - totalExpenses;
   
   this.investment.capRate = totalInvestment > 0 ? (noi / totalInvestment) * 100 : 0;
@@ -552,9 +553,9 @@ propertySchema.statics.getAreaStats = async function() {
   return this.aggregate(pipeline);
 };
 
-propertySchema.statics.getRentStats = async function() {
+propertySchema.statics.getRentStats = async function(by = '$subcounty') {
   return this.aggregate([
-    { $group: { _id: '$subcounty', averageRent: { $avg: '$rent.amount' }, minRent: { $min: '$rent.amount' }, maxRent: { $max: '$rent.amount' }, count: { $sum: 1 } } },
+    { $group: { _id: by, averageRent: { $avg: '$rent.amount' }, minRent: { $min: '$rent.amount' }, maxRent: { $max: '$rent.amount' }, count: { $sum: 1 } } },
     { $sort: { averageRent: 1 } }
   ]);
 };

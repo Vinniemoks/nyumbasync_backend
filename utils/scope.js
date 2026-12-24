@@ -14,10 +14,16 @@ const propertyIdsFor = (user) => Property.find(visibleTo(user)).distinct('_id');
 const byProperty = async (user, field = 'property') =>
   (seesAllProperties(user) ? {} : { [field]: { $in: await propertyIdsFor(user) } });
 
-// The tenant's active lease, property and unit; every part may be missing.
+// The tenant's lease (active, or signed and about to start), property and unit;
+// every part may be missing.
 const homeOf = async (user) => {
   const userId = user._id || user;
-  const lease = await Lease.findOne({ tenant: userId, status: 'active' }).sort({ startDate: -1 });
+  const signed = { tenant: userId, 'signatures.tenant.signedAt': { $exists: true } };
+  let lease = await Lease.findOne({ tenant: userId, status: 'active' }).sort({ startDate: -1 });
+  if (!lease) {
+    await require('../services/lease-units.service').startDueLeases({ tenant: userId });
+    lease = await Lease.findOne({ $or: [{ tenant: userId, status: 'active' }, { ...signed, status: 'pending' }] }).sort({ startDate: 1 });
+  }
   const record = lease ? null : await Tenant.findOne({ user: userId, status: { $in: ['active', 'pending'] } });
   const property = await Property.findOne(lease || record
     ? { _id: (lease || record).property }

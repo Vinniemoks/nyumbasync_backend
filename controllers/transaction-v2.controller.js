@@ -4,6 +4,7 @@
  */
 
 const { Transaction, Property, Contact } = require('../models');
+const crypto = require('crypto');
 const logger = require('../utils/logger');
 const { sanitizeBody } = require('../utils/sanitize-body');
 
@@ -79,8 +80,8 @@ exports.getAllTransactions = async (req, res) => {
 exports.getTransactionById = async (req, res) => {
   try {
     const transaction = await Transaction.findById(req.params.id)
-      .populate('property')
-      .populate('contacts.contact')
+      .populate('property', 'title address rent type status bedrooms')
+      .populate('contacts.contact', 'firstName lastName email phone primaryRole')
       .populate('tasks.assignedTo', 'firstName lastName email')
       .populate('milestones.assignedTo', 'firstName lastName email')
       .populate('notes.createdBy', 'firstName lastName email');
@@ -111,7 +112,14 @@ exports.getTransactionById = async (req, res) => {
  */
 exports.createTransaction = async (req, res) => {
   try {
-    const transaction = await Transaction.create({ ...sanitizeBody(req.body, TXN_PROTECTED), user: req.user._id });
+    // The reference is ours to give. A deal is not an M-Pesa payment, so it does
+    // not need a payer's phone number unless the caller says it is one.
+    const transaction = await Transaction.create({
+      type: 'other', paymentMethod: 'bank_transfer',
+      ...sanitizeBody(req.body, TXN_PROTECTED),
+      reference: `DEAL-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+      user: req.user._id
+    });
 
     res.status(201).json({
       success: true,
@@ -135,7 +143,7 @@ exports.updateTransaction = async (req, res) => {
   try {
     const transaction = await Transaction.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: sanitizeBody(req.body, TXN_PROTECTED) },
       { new: true, runValidators: true }
     );
 
@@ -667,8 +675,9 @@ exports.getLeaseByVerificationCode = async (req, res) => {
     const { code } = req.params;
 
     const transaction = await Transaction.findByVerificationCode(code);
+    const mine = transaction && await Transaction.exists({ $and: [{ _id: transaction._id }, req.scope] });
 
-    if (!transaction) {
+    if (!mine) {
       return res.status(404).json({
         success: false,
         error: 'Invalid or expired verification code'

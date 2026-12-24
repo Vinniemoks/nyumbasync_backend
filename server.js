@@ -705,6 +705,7 @@ app.use(mongoSanitize());
 app.use(xss());
 
 // Apply rate limiting to API routes
+app.use('/photos', require('./services/photo.service').serve);
 app.use('/api/', limiter);
 
 // CORS Configuration

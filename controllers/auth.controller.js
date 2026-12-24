@@ -206,6 +206,12 @@ exports.getProfile = async (req, res) => {
       role: user.role,
       isVerified: user.mpesaVerified,
       profileComplete: user.profileComplete || false,
+      email: user.email,
+      emailVerified: !!user.emailVerified,
+      city: user.city,
+      county: user.county,
+      language: user.language,
+      notificationPreferences: user.notificationPreferences,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt
     };
@@ -372,6 +378,18 @@ exports.validateKRA = async (req, res) => {
   // KRA validation for landlords
 };
 
+// The same answer whether the account or the password is wrong, so a guesser
+// cannot tell which accounts exist.
+const wrongDetails = (res, attempt = {}) => {
+  const left = attempt.remainingAttempts;
+  const tries = left > 0 ? ` ${left} ${left === 1 ? 'try' : 'tries'} left.` : '';
+  return res.status(401).json({
+    error: 'Invalid credentials',
+    remainingAttempts: left,
+    message: attempt.locked ? `${attempt.message}.` : `That sign-in or password is not right.${tries}`
+  });
+};
+
 // Login with email/phone and password
 exports.login = async (req, res) => {
   try {
@@ -446,9 +464,9 @@ exports.login = async (req, res) => {
 
     if (!user) {
       // Record failed attempt even if user not found (prevent user enumeration)
-      await accountLockoutService.recordFailedAttempt(identifier);
+      const attempt = await accountLockoutService.recordFailedAttempt(identifier);
       audit({ success: false, reason: 'unknown_identifier' });
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return wrongDetails(res, attempt);
     }
 
     // Verify password using the User model's correctPassword method
@@ -458,11 +476,7 @@ exports.login = async (req, res) => {
       const lockoutStatus = await accountLockoutService.recordFailedAttempt(identifier);
       audit({ success: false, reason: 'wrong_password', user: user._id, email: user.email, role: user.role });
 
-      return res.status(401).json({
-        error: 'Invalid credentials',
-        remainingAttempts: lockoutStatus.remainingAttempts,
-        message: lockoutStatus.message
-      });
+      return wrongDetails(res, lockoutStatus);
     }
 
     // Reset failed attempts on successful password verification

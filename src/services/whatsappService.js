@@ -205,43 +205,27 @@ const TEMPLATE_REGISTRY = {
 // Keyword Auto-Reply Configuration
 // ============================================================
 
+// Nothing here is looked up, so replies point to the page that has the real
+// answer and never state a balance, a paybill or a ticket number.
+const site = () => process.env.FRONTEND_URL || 'https://nyumbasync.co.ke';
+const pointTo = (what, path) => async (contact) => `Hello ${contact.firstName || 'there'}. ${what} ${site()}${path}`;
+
 const AUTO_REPLIES = {
-  BALANCE: async (contact) => {
-    // TODO: Integrate with payment/lease service to fetch real balance
-    return `Hello ${contact.firstName || 'there'}, your current rent balance is KES 0. Next payment is due on the 5th of the month. Pay via M-Pesa PayBill or reply PAY for details. Asante!`;
-  },
+  BALANCE: pointTo('See what you owe and when it is due:', '/tenant-dashboard/rent'),
   RENT: async (contact) => AUTO_REPLIES.BALANCE(contact),
-  FIX: async (contact) => {
-    // TODO: Create real maintenance ticket via maintenance service
-    const ticketNumber = `M-${Date.now().toString(36).toUpperCase().substr(-6)}`;
-    return `Maintenance request received! Ticket #${ticketNumber}. A technician will contact you within 24 hours. For emergencies, call +254 700 000 000.`;
-  },
+  FIX: pointTo('Report a repair here and your landlord is told straight away:', '/tenant-dashboard/maintenance/new'),
   REPAIR: async (contact) => AUTO_REPLIES.FIX(contact),
   BOMBA: async (contact) => AUTO_REPLIES.FIX(contact),
-  PAY: async (contact) => {
-    // TODO: Fetch M-Pesa paybill details from property configuration
-    return `Pay via M-Pesa:\nPayBill: 522522\nAccount: 12345\n\nOr use the NyumbaSync app: https://app.nyumbasync.co.ke/pay`;
-  },
+  PAY: pointTo('Pay your rent here. We never send paybill numbers by WhatsApp:', '/tenant-dashboard/rent/pay'),
   LIPA: async (contact) => AUTO_REPLIES.PAY(contact),
-  HELP: async (contact) => {
-    return `NyumbaSync Help Menu:\n• BALANCE - Check rent balance\n• FIX - Report maintenance\n• PAY - M-Pesa payment details\n• AGENT - Contact property manager\n• STOP - Unsubscribe from alerts\n\nApp: https://app.nyumbasync.co.ke`;
-  },
+  HELP: async () => `NyumbaSync help:\n• BALANCE - What you owe\n• FIX - Report a repair\n• PAY - Pay your rent\n• AGENT - Message your landlord\n• STOP - Stop these messages\n\n${site()}`,
   SAIDA: async (contact) => AUTO_REPLIES.HELP(contact),
-  AGENT: async (contact) => {
-    // TODO: Forward message to assigned property manager via notification service
-    return `Your message has been forwarded to your property manager. They will contact you shortly during business hours (Mon–Fri, 8am–6pm).`;
-  },
+  AGENT: pointTo('Message your landlord or agent here:', '/messages'),
   MANAGER: async (contact) => AUTO_REPLIES.AGENT(contact),
-  CONFIRM: async (contact) => `Viewing confirmed! We look forward to seeing you. If you need to reschedule, reply CANCEL and we will arrange a new time.`,
-  CANCEL: async (contact) => `Viewing cancelled. Reply BOOK to reschedule or contact your agent directly.`,
-  RENEW: async (contact) => {
-    // TODO: Initiate lease renewal workflow
-    return `Lease renewal request received! Our team will contact you within 48 hours to discuss terms. Asante for staying with us!`;
-  },
-  MOVEOUT: async (contact) => {
-    // TODO: Initiate move-out workflow
-    return `Move-out request received. We will schedule a pre-move inspection within 72 hours. Please ensure the property is in good condition. Asante!`;
-  },
+  CONFIRM: pointTo('Please confirm the viewing with the person who arranged it:', '/messages'),
+  CANCEL: pointTo('Please cancel the viewing with the person who arranged it:', '/messages'),
+  RENEW: pointTo('Ask to renew your lease here:', '/tenant-dashboard/lease'),
+  MOVEOUT: pointTo('Give notice here:', '/tenant-dashboard/move-out'),
   STOP: async (contact) => {
     await optOutContact(contact.phone);
     return `You have been unsubscribed from NyumbaSync WhatsApp alerts. You will no longer receive rent reminders or updates. Reply START to resubscribe.`;
@@ -747,7 +731,7 @@ class WhatsAppService {
 
     // Business hours check
     if (!isBusinessHours() && priority !== 'urgent') {
-      const reply = `Thank you for contacting NyumbaSync. Our office hours are Monday–Friday, 8:00 AM – 6:00 PM (EAT). We will respond to your message during business hours. For emergencies, please call +254 700 000 000.`;
+      const reply = `Thank you for contacting NyumbaSync. Our office hours are Monday–Friday, 8:00 AM – 6:00 PM (EAT). For anything urgent, report it at ${site()}/tenant-dashboard/maintenance/new`;
       await this.sendAutoReply(from, reply, log._id);
       return { action: 'business_hours_auto_reply', messageId, department };
     }

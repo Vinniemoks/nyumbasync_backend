@@ -9,6 +9,24 @@ const {
 const { formatKenyanPhone } = require('../utils/formatters');
 
 
+// Never part of a reply, whoever asks: sign-in secrets, codes and where a
+// person signs in from. Code that needs one reads it from the document.
+const PRIVATE = [
+  'password', 'passwordHistory', 'passwordResetToken', 'passwordResetExpires', 'tokenValidAfter',
+  'verificationCode', 'verificationCodeExpiry', 'verificationAttempts', 'codeExpires',
+  'actionOtp', 'actionOtpExpiry', 'actionOtpPurpose', 'emailVerifyToken', 'emailVerifyCode', 'emailVerifyExpiry',
+  'mfaSecret', 'mfaBackupCodes', 'biometricCredentials', 'biometricChallenge', 'challengeExpiry',
+  'activationToken', 'activationExpires', 'activationSentAt', 'ipVerificationCode', 'ipVerificationCodeExpiry', 'ipVerificationAttempts',
+  'knownIps', 'loginIps', 'loginAttempts', 'lockedUntil', 'googleId', 'appleId',
+];
+// Left out as well when the person is only mentioned in another record, such
+// as the landlord on a lease.
+const OWN = ['idNumber', 'kraPin', 'notificationPreferences', 'roleDetails'];
+const hidePrivate = (doc, ret) => {
+  for (const field of doc.$__?.wasPopulated ? [...PRIVATE, ...OWN] : PRIVATE) delete ret[field];
+  return ret;
+};
+
 const UserSchema = new mongoose.Schema({
   // Account number — an additional login handle generated on first save.
   accountNumber: {
@@ -301,7 +319,7 @@ const UserSchema = new mongoose.Schema({
     createdAt: 'joinedAt',
     updatedAt: 'lastUpdated'
   },
-  toJSON: { virtuals: true },
+  toJSON: { virtuals: true, transform: hidePrivate },
   toObject: { virtuals: true }
 });
 

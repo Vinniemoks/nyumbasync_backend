@@ -1,6 +1,7 @@
 const Invoice = require('../models/invoice.model');
 const invoiceService = require('../services/invoice.service');
 const emailService = require('../services/email.service');
+const { notifyUser } = require('../services/notify.service');
 const logger = require('../utils/logger');
 
 const fmtDate = d => new Date(d).toLocaleDateString('en-KE', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -20,6 +21,24 @@ const runMonthlyBilling = async (refDate = new Date()) => {
       } catch (err) {
         logger.error(`Invoice email failed for ${inv.invoiceNumber}:`, err);
       }
+    }
+  }
+
+  // New invoices start as drafts so water and other charges can be added.
+  // Tenants see nothing until they are sent, so tell whoever has to send them.
+  if (result.created) {
+    const waiting = new Map();
+    for (const inv of result.invoices) {
+      if (inv.status !== 'draft') continue;
+      const landlord = String(inv.landlord?._id || inv.landlord);
+      waiting.set(landlord, (waiting.get(landlord) || 0) + 1);
+    }
+    for (const [landlord, count] of waiting) {
+      await notifyUser(landlord, {
+        role: 'landlord', type: 'system_alert', category: 'payment', priority: 'high', title: 'Rent bills are ready to send',
+        message: `${count} ${count === 1 ? 'bill is' : 'bills are'} waiting. Add water or other charges, then send. Tenants cannot see a bill until you send it.`,
+        actionUrl: '/landlord-dashboard/finances?tab=invoices'
+      });
     }
   }
   return result;

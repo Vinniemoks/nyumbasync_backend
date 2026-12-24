@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
+const { dayStart } = require('../utils/due');
 
 // Whole-shilling rounding, mirroring payment.model.js
 const roundKES = v => (v == null ? v : Math.round(v));
@@ -107,6 +108,11 @@ const InvoiceSchema = new Schema({
     type: Schema.Types.ObjectId,
     ref: 'Payment'
   },
+  // The later bill that took over what this one owed (or overpaid).
+  carriedTo: {
+    type: Schema.Types.ObjectId,
+    ref: 'Invoice'
+  },
   lateFeeApplied: {
     type: Boolean,
     default: false
@@ -197,8 +203,32 @@ InvoiceSchema.statics.periodForDate = function(lease, refDate = new Date()) {
   const from = new Date(year, month, 1);
   const to = new Date(year, month + 1, 0); // last day of month
   const dueDay = Math.min(lease?.terms?.rentDueDate || 1, to.getDate());
-  const dueDate = new Date(year, month, dueDay);
+  let dueDate = new Date(year, month, dueDay);
+  // Nobody owes rent before they move in.
+  const start = lease?.startDate && dayStart(new Date(lease.startDate));
+  if (start > dueDate && start <= to) dueDate = start;
   return { from, to, dueDate };
+};
+
+// The bill before the one starting at `from` on this lease.
+InvoiceSchema.statics.billBefore = function(leaseId, from) {
+  return this.findOne({
+    lease: leaseId,
+    'periodCovered.from': { $lt: from },
+    $or: [{ status: { $nin: ['draft', 'void'] } }, { status: 'void', carriedTo: { $exists: true } }]
+  }).sort({ 'periodCovered.from': -1 });
+};
+
+// The line that moves an unpaid balance, or credit for an overpayment, onto
+// the next bill. Null when there is nothing to move or another bill has it.
+const CARRIED = /^(Balance brought forward|Credit from last month) \(/;
+InvoiceSchema.statics.isCarried = (line) => CARRIED.test(line.description || '');
+InvoiceSchema.statics.carriedLine = function(prior, onto) {
+  if (!prior || (prior.carriedTo && String(prior.carriedTo) !== String(onto))) return null;
+  const bal = (prior.total || 0) - (prior.amountPaid || 0);
+  if (Math.abs(bal) < 1) return null;
+  const what = bal > 0 ? 'Balance brought forward' : 'Credit from last month';
+  return { description: `${what} (${prior.invoiceNumber})`, accountingCode: 'OTHER', amount: bal };
 };
 
 // Idempotently create the invoice for a lease's billing month. Returns
@@ -218,22 +248,10 @@ InvoiceSchema.statics.generateForLease = async function(lease, refDate = new Dat
     { description: `Rent for ${monthLabel}`, accountingCode: 'RENT', amount: rentAmount }
   ];
 
-  // Carry forward any unpaid balance (arrears) or credit (overpayment) from the
-  // most recent real (non-draft) invoice on this lease.
-  const prior = await this.findOne({
-    lease: lease._id,
-    'periodCovered.from': { $lt: from },
-    status: { $nin: ['draft', 'void'] }
-  }).sort({ 'periodCovered.from': -1 });
-
-  if (prior) {
-    const bal = (prior.total || 0) - (prior.amountPaid || 0);
-    if (bal >= 1) {
-      lineItems.push({ description: `Balance brought forward (${prior.invoiceNumber})`, accountingCode: 'OTHER', amount: bal });
-    } else if (bal <= -1) {
-      lineItems.push({ description: `Credit from last month (${prior.invoiceNumber})`, accountingCode: 'OTHER', amount: bal });
-    }
-  }
+  // Show what the last bill still owes. It is worked out again when this one
+  // is sent, because the tenant may pay in between.
+  const carried = this.carriedLine(await this.billBefore(lease._id, from));
+  if (carried) lineItems.push(carried);
 
   // Created as a DRAFT — the landlord/agent adds water + service levies, then issues it.
   const invoice = await this.create({
@@ -266,7 +284,7 @@ InvoiceSchema.statics.lastWaterReading = async function(leaseId) {
 InvoiceSchema.statics.findOverdue = function(refDate = new Date()) {
   return this.find({
     status: { $in: ['issued', 'sent', 'partially_paid'] },
-    dueDate: { $lt: refDate }
+    dueDate: { $lt: dayStart(refDate) }
   });
 };
 

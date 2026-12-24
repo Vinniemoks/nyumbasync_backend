@@ -7,6 +7,7 @@ const express = require('express');
 const router = express.Router();
 const propertyController = require('../controllers/property-v2.controller');
 const { authMiddleware, roleMiddleware } = require('../middlewares/auth.middleware');
+const { mayLink } = require('../middlewares/crm-scope.middleware');
 
 // Public / read-only routes (must come before :id routes)
 router.get('/available', propertyController.getAvailableProperties);
@@ -42,7 +43,7 @@ router.delete(
 );
 
 // Property-specific actions
-router.post('/:id/contacts', authMiddleware, propertyController.linkContact);
+router.post('/:id/contacts', authMiddleware, mayLink, propertyController.linkContact);
 router.put('/:id/price', authMiddleware, propertyController.updateListingPrice);
 router.post('/:id/calculate-metrics', authMiddleware, propertyController.calculateInvestmentMetrics);
 router.post('/:id/occupy', authMiddleware, propertyController.markAsOccupied);

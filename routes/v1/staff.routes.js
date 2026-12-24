@@ -8,8 +8,11 @@ const asyncHandler = require('express-async-handler');
 const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const repairs = require('../../services/repairs.service');
 const portfolio = require('../../services/portfolio.service');
+const photos = require('../../services/photo.service');
+const { releaseUnit, startDueLeases } = require('../../services/lease-units.service');
 const { notifyUser } = require('../../services/notify.service');
 const { visibleTo } = require('../../utils/property-access');
+const { isLate } = require('../../utils/due');
 const { byProperty, propertyIdsFor, homeOf, isId, same } = require('../../utils/scope');
 const Property = require('../../models/property.model');
 const Lease = require('../../models/lease.model');
@@ -35,6 +38,16 @@ const answer = (work) => asyncHandler(async (req, res) => {
     bad(res, error.status, error.message);
   }
 });
+
+/* ---- Photos of homes and repairs ---- */
+router.post('/photos', anyone, photos.accept, asyncHandler(async (req, res) => {
+  if (!req.files?.length) return bad(res, 400, 'Choose a photo first');
+  try {
+    return res.status(201).json({ success: true, photos: await photos.keep(req.files, `${req.protocol}://${req.get('host')}`) });
+  } catch {
+    return bad(res, 400, 'One of those files is not a photo we can read. Try JPG, PNG or WebP.');
+  }
+}));
 
 /* ---- Repairs: one list for tenants, staff and vendors ---- */
 router.get('/repairs', anyone, answer(async (req, res) => {
@@ -73,13 +86,14 @@ router.get('/rent-payments', anyone, asyncHandler(async (req, res) => {
 /* ---- Tenants, with their home, lease and what they owe ---- */
 router.get('/residents', staff, asyncHandler(async (req, res) => {
   const scope = await byProperty(req.user);
+  await startDueLeases(scope);
   const [records, leases] = await Promise.all([
     Tenant.find(scope).populate('user', 'firstName lastName email phone').populate('property', 'title address').lean(),
-    Lease.find({ ...scope, status: 'active' }).populate('tenant', 'firstName lastName email phone').populate('property', 'title address').lean(),
+    Lease.find({ ...scope, $or: [{ status: 'active' }, { status: 'pending', 'signatures.tenant.signedAt': { $exists: true } }] }).populate('tenant', 'firstName lastName email phone').populate('property', 'title address').lean(),
   ]);
   const people = new Map();
   for (const l of leases) {
-    if (l.tenant) people.set(String(l.tenant._id), { id: l.tenant._id, ...l.tenant, propertyId: l.property?._id, property: l.property?.title, unit: l.unit, rent: l.terms?.rentAmount, leaseId: l._id, leaseStart: l.startDate, leaseEnd: l.endDate, status: 'active' });
+    if (l.tenant) people.set(String(l.tenant._id), { id: l.tenant._id, ...l.tenant, propertyId: l.property?._id, property: l.property?.title, unit: l.unit, rent: l.terms?.rentAmount, leaseId: l._id, leaseStart: l.startDate, leaseEnd: l.endDate, status: l.status });
   }
   for (const t of records) {
     if (!t.user) continue;
@@ -90,7 +104,7 @@ router.get('/residents', staff, asyncHandler(async (req, res) => {
   for (const i of owed) {
     const p = people.get(String(i.tenant));
     p.balance = (p.balance || 0) + Math.max(0, i.total - i.amountPaid);
-    if (i.dueDate < new Date()) p.overdue = true;
+    if (isLate(i.dueDate)) p.overdue = true;
   }
   res.json({ success: true, residents: [...people.values()].map((p) => ({ balance: 0, overdue: false, ...p })) });
 }));
@@ -151,6 +165,25 @@ router.put('/requests/:kind/:id', staff, answer(async (req, res) => {
     const stage = { inspection: 'inspection', approved: 'approved', paid: 'paid' }[status];
     if (stage && !doc.stages.some((s) => s.stage === stage)) doc.stages.push({ stage, completed: true, timestamp: new Date(), completedBy: req.user._id });
     if (status === 'paid') { doc.paidAt = new Date(); doc.processedBy = req.user._id; doc.paymentDetails = { reference, transactionDate: new Date() }; }
+  }
+  // Two answers change the lease itself: a renewal makes it longer, a finished
+  // move-out ends it and frees the unit.
+  if (kind === 'renewal' && status === 'approved') {
+    const lease = await Lease.findById(doc.lease);
+    if (!lease || lease.status !== 'active') return bad(res, 409, 'That lease has already ended');
+    const end = new Date(lease.endDate);
+    end.setMonth(end.getMonth() + (doc.requestedTermMonths || 12));
+    lease.endDate = end;
+    await lease.save();
+  }
+  if (kind === 'moveout' && status === 'completed') {
+    const lease = await Lease.findById(doc.lease);
+    if (lease && lease.status === 'active') {
+      lease.status = 'terminated';
+      lease.termination = { initiatedBy: 'tenant', reason: doc.reason || 'Moved out', noticeDate: doc.createdAt, effectiveDate: new Date(), penaltyAmount: 0 };
+      await lease.save();
+      await releaseUnit(lease);
+    }
   }
   doc.status = status;
   if (note) { if (['rejected'].includes(status) && kind !== 'enquiry') doc.rejectionReason = note; else if (kind === 'renewal' || kind === 'enquiry' || kind === 'emergency') doc.answer = note; }

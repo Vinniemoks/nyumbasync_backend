@@ -3,11 +3,18 @@
  * Handles notification operations for all stakeholders
  */
 
+const { isValidObjectId } = require('mongoose');
 const Notification = require('../models/notification.model');
 const notificationService = require('../services/notification.service');
 const logger = require('../utils/logger');
+const User = require('../models/user.model');
 
 const mine = (req, id) => ({ _id: id, recipient: req.user?._id || req.tenantContact?._id || null });
+
+// Addresses that name a user are for that user alone.
+exports.ownOnly = (req, res, next) => (String(req.params.userId) === String(req.user?._id || req.user?.id)
+  ? next()
+  : res.status(403).json({ success: false, error: 'These notifications belong to someone else' }));
 
 /**
  * Get all notifications for authenticated user
@@ -53,12 +60,35 @@ exports.getNotifications = async (req, res) => {
   }
 };
 
+exports.getUserNotifications = (req, res) => exports.getNotifications(req, res);
+
+exports.deleteAllNotifications = async (req, res) => {
+  const { deletedCount } = await Notification.deleteMany({ recipient: req.params.userId });
+  res.json({ success: true, deleted: deletedCount });
+};
+
+// What the person wants to hear about, kept on their account.
+const CHOICES = ['newListings', 'rentReminders', 'maintenanceUpdates', 'marketingEmails'];
+const choicesOf = (user) => Object.fromEntries(CHOICES.map((c) => [c, !!user.notificationPreferences?.[c]]));
+
+exports.getPreferences = async (req, res) => {
+  res.json({ success: true, data: choicesOf(await User.findById(req.params.userId)) });
+};
+
+exports.updatePreferences = async (req, res) => {
+  const asked = req.body?.preferences || req.body || {};
+  const set = Object.fromEntries(CHOICES.filter((c) => typeof asked[c] === 'boolean').map((c) => [`notificationPreferences.${c}`, asked[c]]));
+  if (!Object.keys(set).length) return res.status(400).json({ success: false, error: `Choose at least one of: ${CHOICES.join(', ')}` });
+  return res.json({ success: true, data: choicesOf(await User.findByIdAndUpdate(req.params.userId, { $set: set }, { new: true })) });
+};
+
 /**
  * Get single notification
  * GET /api/notifications/:id
  */
 exports.getNotificationById = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(404).json({ success: false, error: 'Notification not found' });
     const notification = await Notification.findOne(mine(req, req.params.id))
       .populate('relatedEntity.entityId');
 

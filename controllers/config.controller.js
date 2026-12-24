@@ -77,7 +77,7 @@ const configController = {
   async getConfigs(req, res) {
     try {
       const { category } = req.query;
-      const isAdmin = req.user && ['admin', 'superadmin'].includes(req.user.role);
+      const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
 
       // Try cache first
       const cacheKey = 'config:all';
@@ -108,7 +108,7 @@ const configController = {
   async getConfig(req, res) {
     try {
       const { key } = req.params;
-      const isAdmin = req.user && ['admin', 'superadmin'].includes(req.user.role);
+      const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
 
       // Try cache first
       const cacheKey = `config:${key}`;

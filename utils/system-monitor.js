@@ -1,6 +1,7 @@
 const os = require('os');
 const mongoose = require('mongoose');
 const { createLogger } = require('winston');
+const axios = require('axios');
 const nodemailer = require('nodemailer');
 
 class SystemMonitor {
@@ -100,13 +101,22 @@ class SystemMonitor {
   // Check email service health
   async checkEmailService() {
     try {
+      // Ask the same service that email.service.js sends through.
+      if (process.env.SENDGRID_API_KEY) {
+        const { status } = await axios.get('https://api.sendgrid.com/v3/scopes', {
+          headers: { Authorization: `Bearer ${process.env.SENDGRID_API_KEY}` }, timeout: 5000, validateStatus: () => true
+        });
+        return status === 200 ? { status: 'healthy' } : { status: 'unhealthy', message: 'SendGrid does not accept our key' };
+      }
+      if (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD) {
+        return { status: 'unhealthy', message: 'No email account is set up' };
+      }
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: process.env.SMTP_PORT,
-        auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS
-        }
+        host: process.env.EMAIL_HOST || 'smtp.zoho.com',
+        port: parseInt(process.env.EMAIL_PORT || '587', 10),
+        secure: process.env.EMAIL_SECURE === 'true',
+        connectionTimeout: 5000,
+        auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASSWORD }
       });
 
       const status = await transporter.verify();

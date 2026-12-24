@@ -42,7 +42,12 @@ const formatPhoneNumber = (phone) => {
 };
 
 // Send SMS function
-const sendSMS = async (to, message) => {
+// Called as sendSMS(phone, message) or sendSMS({ to or phoneNumber, message }).
+const sendSMS = async (first, second) => {
+  const bundle = first && typeof first === 'object';
+  const to = bundle ? first.to || first.phoneNumber : first;
+  const message = bundle ? first.message : second;
+  if (!to || !message) return { success: false, message: 'No phone number or message' };
   try {
     if (!twilioClient) {
       twilioClient = initializeTwilio();

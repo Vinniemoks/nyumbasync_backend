@@ -6,6 +6,7 @@ const Invoice = require('../models/invoice.model');
 const Payment = require('../models/payment.model');
 const Maintenance = require('../models/maintenance.model');
 const { visibleTo } = require('../utils/property-access');
+const { isLate } = require('../utils/due');
 
 const SETTLED = ['completed', 'verified'];
 const DEAD = ['void', 'draft'];
@@ -59,7 +60,7 @@ exports.summary = async (user, query = {}) => {
     totals: {
       properties: buildings.length, units, occupied, vacant: units - occupied, occupancyRate: units ? Math.round((occupied / units) * 100) : 0,
       expected: total('expected'), collected: total('collected'), outstanding: total('outstanding'),
-      overdueInvoices: invoices.filter((i) => i.status !== 'paid' && i.dueDate < now).length,
+      overdueInvoices: invoices.filter((i) => i.status !== 'paid' && isLate(i.dueDate, now)).length,
       openRepairs: total('openRepairs'), leasesEndingSoon: leases.filter((l) => l.endDate && l.endDate <= soon).length,
       income: sum(payments, (p) => p.amount), expenses: sum(spent, (r) => r.cost),
     },

@@ -11,6 +11,7 @@ const User = require('../models/user.model');
 const { byProperty, homeOf, isId, seesAllProperties } = require('../utils/scope');
 const { visibleTo } = require('../utils/property-access');
 const { notifyUser, notifyStaff } = require('./notify.service');
+const photos = require('./photo.service');
 
 const STATUSES = ['reported', 'assigned', 'in_progress', 'completed', 'cancelled'];
 const CATEGORIES = Maintenance.schema.path('issueType').enumValues;
@@ -127,7 +128,7 @@ exports.create = async (user, body, as) => {
     property: property._id, reportedBy: user._id, unit: unit || undefined,
     title: String(body.title || '').trim().slice(0, 120) || undefined, description: description.slice(0, 2000),
     issueType: CATEGORIES.includes(body.category) ? body.category : 'other', priority: PRIORITIES.includes(body.priority) ? body.priority : 'medium',
-    area: body.area === 'shared' ? 'shared' : 'home', photos: Array.isArray(body.photos) ? body.photos.filter((p) => typeof p === 'string').slice(0, 6) : [],
+    area: body.area === 'shared' ? 'shared' : 'home', photos: photos.clean(body.photos),
     status: 'reported', statusHistory: [{ status: 'reported', by: user._id }],
   });
   if (role === 'tenant') {

@@ -32,7 +32,7 @@ const documentSchema = new Schema({
   },
   uploadedByRole: {
     type: String,
-    enum: ['tenant', 'landlord', 'manager', 'admin'],
+    enum: ['tenant', 'landlord', 'manager', 'agent', 'vendor', 'admin', 'super_admin'],
     required: true
   },
   // Related entities

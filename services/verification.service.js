@@ -8,7 +8,7 @@ const whatsappService = require('../src/services/whatsappService');
 
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
-const CLIENT_URL = () => process.env.CLIENT_URL || 'https://nyumbasync.co.ke';
+const siteUrl = () => process.env.FRONTEND_URL || 'https://nyumbasync.co.ke';
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // links/codes valid for a day
 const LOGIN_OTP_TTL_MS = 10 * 60 * 1000;
 const LOGIN_OTP_PURPOSE = 'login';
@@ -29,7 +29,7 @@ const sendEmailVerification = async (user) => {
   user.emailVerifyExpiry = new Date(Date.now() + VERIFY_TTL_MS);
   await user.save({ validateBeforeSave: false });
 
-  const link = `${CLIENT_URL()}/verify-email?token=${token}`;
+  const link = `${siteUrl()}/verify-email?token=${token}`;
   const html = emailService.getEmailVerificationTemplate({
     userName: user.firstName,
     userEmail: user.email,

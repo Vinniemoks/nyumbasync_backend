@@ -636,6 +636,7 @@ exports.getMFAStatus = async (req, res) => {
       data: {
         mfaEnabled: user.mfaEnabled || false,
         mfaVerified: user.mfaVerified || false,
+        emailEnabled: user.mfaEmailEnabled || false,
         backupCodesRemaining: user.mfaBackupCodes ? user.mfaBackupCodes.length : 0
       }
     });

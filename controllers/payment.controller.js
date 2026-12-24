@@ -279,7 +279,7 @@ exports.promptTenantStkPush = async (req, res) => {
     const ctx = await resolvePaymentContext({ tenantId: null, invoiceId, amount });
     if (ctx.error) return res.status(ctx.error.status).json({ error: ctx.error.message });
 
-    if (String(ctx.invoice.landlord) !== String(req.user.id)) {
+    if (!(await require('./invoice.controller').canManage(req.user, ctx.invoice))) {
       return res.status(403).json({ error: 'This invoice does not belong to you' });
     }
 
@@ -805,7 +805,8 @@ exports.submitBankReference = async (req, res) => {
 // Landlord: list bank payments awaiting their verification.
 exports.listPendingVerification = async (req, res) => {
   try {
-    const payments = await Payment.find({ landlord: req.user.id, channel: 'BANK', status: 'pending_verification' })
+    const mine = await require('../utils/scope').byProperty(req.user);
+    const payments = await Payment.find({ $or: [{ landlord: req.user.id }, mine], channel: 'BANK', status: 'pending_verification' })
       .populate('tenant', 'firstName lastName phone')
       .populate('property', 'title address')
       .sort({ updatedAt: -1 });
@@ -823,7 +824,7 @@ exports.verifyPayment = async (req, res) => {
     const { action } = req.body; // 'approve' | 'reject'
     const payment = await Payment.findById(req.params.id);
     if (!payment) return res.status(404).json({ error: 'Payment not found' });
-    if (String(payment.landlord) !== String(req.user.id)) {
+    if (!(await require('./invoice.controller').canManage(req.user, payment))) {
       return res.status(403).json({ error: 'Access denied' });
     }
     if (payment.status !== 'pending_verification') {

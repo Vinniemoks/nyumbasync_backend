@@ -1,5 +1,7 @@
 const Document = require('../models/document.model');
 const logger = require('../utils/logger');
+const Lease = require('../models/lease.model');
+const { byProperty, propertyIdsFor, same } = require('../utils/scope');
 
 // Access control for document enumeration (assessment H5). Staff see everything;
 // everyone else only sees documents they are a party to, so passing another
@@ -146,7 +148,11 @@ exports.uploadDocument = async (req, res) => {
     if (!file) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
-    
+
+    // A file can only be filed under people and places the uploader works with.
+    if (propertyId && !(await propertyIdsFor(req.user)).some((p) => same(p, propertyId))) return res.status(404).json({ error: 'Property not found' });
+    if (tenantId && !same(tenantId, userId) && !(await Lease.exists({ $and: [{ tenant: tenantId }, await byProperty(req.user)] }).catch(() => null))) return res.status(404).json({ error: 'Tenant not found' });
+
     const document = await Document.create({
       name: name || file.originalname,
       category: category || 'other',
@@ -158,7 +164,7 @@ exports.uploadDocument = async (req, res) => {
       uploadedBy: userId,
       uploadedByRole: req.user.role,
       tenant: tenantId || undefined,
-      landlord: landlordId || (req.user.role === 'landlord' ? userId : undefined),
+      landlord: req.user.role === 'landlord' ? userId : (DOC_STAFF_ROLES.includes(req.user.role) && landlordId) || undefined,
       property: propertyId || undefined,
       lease: leaseId || undefined
     });

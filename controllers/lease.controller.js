@@ -4,6 +4,7 @@ const Property = require('../models/property.model');
 const { releaseUnit } = require('../services/lease-units.service');
 const { generateLeasePDF } = require('../services/document.service');
 const logger = require('../utils/logger');
+const { tenantView } = require('../utils/property-access');
 
 // --- Lease access control (assessment H4, H5, H24, H19) --------------------
 const LEASE_PRIVILEGED_ROLES = ['manager', 'admin', 'super_admin'];
@@ -162,6 +163,12 @@ exports.signLease = async (req, res) => {
   }
 };
 
+// A tenant's lease shows their own unit, not who lives in the others.
+const leaseView = (lease, user) => {
+  const mine = String(lease.tenant?._id || lease.tenant) === String(user?.id);
+  return mine && lease.property?.toJSON ? { ...lease.toJSON(), property: tenantView(lease.property, user) } : lease;
+};
+
 // --- Lease lookups ---------------------------------------------------------
 // These were referenced by routes/v1/lease.routes.js but never implemented,
 // so every list/detail lease endpoint 500'd. Each is a straightforward query.
@@ -176,7 +183,7 @@ exports.getAllLeases = async (req, res) => {
       filter = { $or: [{ landlord: uid }, { tenant: uid }] };
     }
     const leases = await Lease.find(filter).populate('property tenant landlord').sort({ createdAt: -1 });
-    res.json(leases);
+    res.json(leases.map((l) => leaseView(l, req.user)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch leases' });
   }
@@ -187,7 +194,7 @@ exports.getLeaseById = async (req, res) => {
     const lease = await Lease.findById(req.params.id).populate('property tenant landlord');
     if (!lease) return res.status(404).json({ error: 'Lease not found' });
     if (!canAccessLease(req.user, lease)) return res.status(403).json({ error: 'Access denied' });
-    res.json(lease);
+    res.json(leaseView(lease, req.user));
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch lease' });
   }
@@ -205,7 +212,7 @@ exports.getLeasesByTenant = async (req, res) => {
     const filtered = req.user?.role === 'landlord'
       ? leases.filter((l) => String(l.landlord?._id || l.landlord) === String(req.user.id))
       : leases;
-    res.json(filtered);
+    res.json(filtered.map((l) => leaseView(l, req.user)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch tenant leases' });
   }
@@ -281,7 +288,7 @@ exports.getMyLeases = async (req, res) => {
       ? { tenant: req.user.id }
       : { landlord: req.user.id };
     const leases = await Lease.find(filter).populate('property tenant landlord').sort({ createdAt: -1 });
-    res.json(leases);
+    res.json(leases.map((l) => leaseView(l, req.user)));
   } catch (err) {
     logger.error('Failed to fetch own leases:', err);
     res.status(500).json({ error: 'Failed to fetch leases' });

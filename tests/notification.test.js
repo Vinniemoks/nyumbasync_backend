@@ -9,8 +9,6 @@ const { makeUser } = require('./helpers/factories');
 // models-as-truth: Notification requires recipient (ObjectId), recipientRole
 // (enum), type (enum: rent_reminder/...), title, message; status enum
 // pending|sent|delivered|read|failed. Controller responses are { success, data }.
-// Only the implemented endpoints are covered (preferences/user-list handlers
-// are not implemented in the controller).
 
 let mongoServer, token, userId;
 
@@ -151,6 +149,31 @@ describe('Notification Controller Tests', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(404);
       expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('addresses that name a user', () => {
+    const as = (method, path) => request(app)[method](`/api/notifications/user/${path}`).set('Authorization', `Bearer ${token}`);
+
+    it('list and clear their own notifications', async () => {
+      await seed(); await seed();
+      expect((await as('get', userId)).body.data).toHaveLength(2);
+      expect((await as('delete', `${userId}/all`)).body.deleted).toBe(2);
+      expect(await Notification.countDocuments({ recipient: userId })).toBe(0);
+    });
+
+    it('keep what they want to hear about', async () => {
+      expect((await as('get', `${userId}/preferences`)).body.data).toMatchObject({ rentReminders: true, marketingEmails: false });
+      await as('put', `${userId}/preferences`).send({ rentReminders: false, role: 'admin' });
+      expect((await as('get', `${userId}/preferences`)).body.data.rentReminders).toBe(false);
+      expect((await as('put', `${userId}/preferences`).send({ role: 'admin' })).status).toBe(400);
+    });
+
+    it('refuse anyone else', async () => {
+      const other = await makeUser('tenant');
+      for (const [m, p] of [['get', ''], ['get', '/preferences'], ['put', '/preferences'], ['delete', '/all'], ['get', '/unread-count'], ['put', '/read-all']]) {
+        expect((await as(m, `${other.user._id}${p}`)).status).toBe(403);
+      }
     });
   });
 });

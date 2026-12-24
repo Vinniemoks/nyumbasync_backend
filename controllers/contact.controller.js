@@ -139,7 +139,7 @@ exports.updateContact = async (req, res) => {
   try {
     const contact = await Contact.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: sanitizeBody(req.body, CONTACT_PROTECTED) },
       { new: true, runValidators: true }
     );
 

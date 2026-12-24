@@ -29,7 +29,7 @@ class NotificationService {
         channels = { inApp: true, email: false, sms: false },
         actionUrl = null,
         actionLabel = null,
-        category = null
+        category
       } = data;
 
       // Get recipient details
@@ -122,17 +122,16 @@ class NotificationService {
    */
   async sendEmail(recipient, notification) {
     try {
-      await emailService.sendEmail({
-        to: recipient.email,
-        subject: notification.title,
-        template: this.getEmailTemplate(notification.type),
-        data: {
-          recipientName: recipient.firstName,
-          message: notification.message,
-          actionUrl: notification.actionUrl,
-          actionLabel: notification.actionLabel,
-          ...notification.data
-        }
+      // Links are stored without the site's address, which an email needs.
+      const site = process.env.FRONTEND_URL || 'https://nyumbasync.co.ke';
+      const link = notification.actionUrl?.startsWith('/') ? `${site}${notification.actionUrl}` : notification.actionUrl;
+      await emailService.sendEmail(recipient.email, notification.title, this.getEmailTemplate(notification.type), {
+        ...notification.data,
+        title: notification.title,
+        recipientName: recipient.firstName,
+        message: notification.message,
+        actionUrl: link,
+        actionLabel: notification.actionLabel
       });
 
       logger.info(`Email sent to ${recipient.email}`);
@@ -147,10 +146,7 @@ class NotificationService {
    */
   async sendSMS(recipient, notification) {
     try {
-      await smsService.sendSMS({
-        to: recipient.phone,
-        message: `${notification.title}: ${notification.message}`
-      });
+      await smsService.sendSMS(recipient.phone, `${notification.title}: ${notification.message}`);
 
       logger.info(`SMS sent to ${recipient.phone}`);
     } catch (error) {

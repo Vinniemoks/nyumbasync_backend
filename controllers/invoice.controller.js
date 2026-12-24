@@ -76,8 +76,11 @@ exports.downloadInvoicePdf = async (req, res) => {
 // POST /api/v1/invoices/generate — landlord manual trigger
 exports.generateInvoices = async (req, res) => {
   try {
-    const filter = { landlord: req.user.id };
-    if (req.body.propertyId) filter.property = req.body.propertyId;
+    const filter = { ...(await byProperty(req.user)) };
+    if (req.body.propertyId) {
+      if (!(await propertyIdsFor(req.user)).some((p) => String(p) === String(req.body.propertyId))) return res.status(404).json({ error: 'Property not found' });
+      filter.property = req.body.propertyId;
+    }
     if (req.body.leaseId) filter._id = req.body.leaseId;
 
     const refDate = req.body.month ? new Date(req.body.month) : new Date();
@@ -110,7 +113,7 @@ exports.sendInvoice = async (req, res) => {
   try {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (String(invoice.landlord) !== String(req.user.id)) {
+    if (!(await canManage(req.user, invoice))) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -127,7 +130,7 @@ exports.addLineItems = async (req, res) => {
   try {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (String(invoice.landlord) !== String(req.user.id)) {
+    if (!(await canManage(req.user, invoice))) {
       return res.status(403).json({ error: 'Access denied' });
     }
     const items = Array.isArray(req.body.items) ? req.body.items : [];
@@ -146,7 +149,7 @@ exports.issueInvoice = async (req, res) => {
   try {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (String(invoice.landlord) !== String(req.user.id)) {
+    if (!(await canManage(req.user, invoice))) {
       return res.status(403).json({ error: 'Access denied' });
     }
     const issued = await invoiceService.issueInvoice(invoice._id);
@@ -164,7 +167,7 @@ exports.remindInvoice = async (req, res) => {
       .populate('tenant', 'firstName lastName email phone')
       .populate('property', 'title address');
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (String(invoice.landlord) !== String(req.user.id)) {
+    if (!(await canManage(req.user, invoice))) {
       return res.status(403).json({ error: 'Access denied' });
     }
     const channels = Array.isArray(req.body.channels) && req.body.channels.length
@@ -183,6 +186,16 @@ exports.remindInvoice = async (req, res) => {
 
 // Normalize a ref that may be an ObjectId or a populated document.
 const refId = (ref) => String(ref?._id || ref || '');
+
+// The landlord, and the managers and admins who look after the property, may
+// change an invoice. Agents may only read it.
+async function canManage(user, invoice) {
+  if (refId(invoice.landlord) === String(user.id)) return true;
+  if (!roleOf(user).some((r) => ['manager', 'admin', 'super_admin'].includes(r))) return false;
+  return (await propertyIdsFor(user)).some((p) => String(p) === refId(invoice.property));
+}
+
+exports.canManage = canManage;
 
 // A tenant may read their own invoices; a landlord, invoices they issued.
 async function canAccess(user, invoice) {

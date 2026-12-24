@@ -1,22 +1,14 @@
-const nodemailer = require('nodemailer');
 const handlebars = require('handlebars');
 const fs = require('fs');
 const path = require('path');
 const logger = require('../utils/logger');
-const sgEmailService = require('./emailService');
+const mailer = require('./emailService');
 
-// Create transporter
-// Defaults target Zoho Mail for support@nyumbasync.co.ke.
-const createTransport = () => {
-  return nodemailer.createTransport({
-    host: process.env.EMAIL_HOST || 'smtp.zoho.com',
-    port: parseInt(process.env.EMAIL_PORT || '587'),
-    secure: process.env.EMAIL_SECURE === 'true',
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASSWORD
-    }
-  });
+// Subjects for templates whose callers do not give one.
+const TITLES = {
+  paymentDispute: 'We received your payment dispute',
+  paymentDisputeNotification: 'A tenant has disputed a payment',
+  recurringPaymentSetup: 'Your recurring payment is set up',
 };
 
 // Register Handlebars helpers
@@ -86,10 +78,10 @@ const createDefaultTemplate = (data) => {
       <style>
         body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
         .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-        .header { background-color: #4CAF50; color: white; padding: 20px; text-align: center; }
+        .header { background-color: #0A5FB8; color: white; padding: 20px; text-align: center; }
         .content { padding: 20px; background-color: #f9f9f9; }
         .footer { padding: 20px; text-align: center; font-size: 12px; color: #666; }
-        .button { display: inline-block; padding: 10px 20px; background-color: #4CAF50; color: white; text-decoration: none; border-radius: 5px; }
+        .button { display: inline-block; padding: 10px 20px; background-color: #0A5FB8; color: white; text-decoration: none; border-radius: 5px; }
       </style>
     </head>
     <body>
@@ -110,39 +102,22 @@ const createDefaultTemplate = (data) => {
   `;
 };
 
-// Send email function — prefers SendGrid when configured, falls back to Nodemailer.
-// `options.attachments` accepts Nodemailer-style attachments
-// (e.g. [{ filename, content }]) and is forwarded to both transports.
-const sendEmail = async (to, subject, template, data, options = {}) => {
+// Render a template and send it with whichever mailbox is set up. Called as
+//   sendEmail(to, subject, template, data, { attachments })
+//   sendEmail(to, { subject, template, data })
+//   sendEmail({ to, subject, template, data })   or with ready `html` or `text`
+const sendEmail = async (first, second, template, data, options = {}) => {
+  const mail = first && typeof first === 'object' && !Array.isArray(first) ? first
+    : second && typeof second === 'object' ? { to: first, ...second }
+      : { to: first, subject: second, template, data, ...options };
+  const { to, text, attachments, from } = mail;
+  const subject = mail.subject || TITLES[mail.template] || 'A message from NyumbaSync';
+  if (!to) return { success: false, message: 'No email address' };
   try {
-    const html = loadTemplate(template, data);
-    const { attachments } = options;
-
-    // Prefer SendGrid when API key is available
-    if (process.env.SENDGRID_API_KEY) {
-      return sgEmailService.sendEmail({ to, subject, html, attachments });
-    }
-
-    // Fall back to Nodemailer/SMTP
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD) {
-      logger.warn('Email credentials not configured, skipping email send');
-      return { success: false, message: 'Email not configured' };
-    }
-
-    const transporter = createTransport();
-
-    const mailOptions = {
-      from: process.env.EMAIL_FROM || 'NyumbaSync Support <support@nyumbasync.co.ke>',
-      to,
-      subject,
-      html,
-      ...(attachments && attachments.length ? { attachments } : {})
-    };
-
-    const info = await transporter.sendMail(mailOptions);
-
-    logger.info(`Email sent successfully to ${to}: ${info.messageId}`);
-    return { success: true, messageId: info.messageId };
+    const values = mail.data || mail.context || {};
+    const html = mail.html || (mail.template ? loadTemplate(mail.template, values) : createDefaultTemplate({ content: `<p>${handlebars.escapeExpression(text || subject)}</p>` }));
+    const sent = await mailer.sendEmail({ to, subject, html, text, attachments, from });
+    return sent ? { success: true } : { success: false, message: 'Email not sent' };
   } catch (error) {
     logger.error(`Error sending email to ${to}:`, error);
     throw error;

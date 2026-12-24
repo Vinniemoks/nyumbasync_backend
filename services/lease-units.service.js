@@ -58,4 +58,14 @@ async function releaseUnit(lease) {
   }
 }
 
-module.exports = { occupyUnit, releaseUnit };
+// A lease signed ahead of time waits as 'pending'. Once its first day comes it
+// becomes active, so rent, repairs and notices start working for the tenant.
+const startDueLeases = async (filter = {}, now = new Date()) => {
+  const { modifiedCount } = await require('../models/lease.model').updateMany(
+    { ...filter, status: 'pending', startDate: { $lte: now }, endDate: { $gt: now }, 'signatures.tenant.signedAt': { $exists: true }, 'signatures.landlord.signedAt': { $exists: true } },
+    { $set: { status: 'active' } },
+  );
+  return modifiedCount || 0;
+};
+
+module.exports = { occupyUnit, releaseUnit, startDueLeases };

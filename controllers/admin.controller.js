@@ -1,6 +1,5 @@
 const User = require('../models/user.model');
 const Property = require('../models/property.model'); 
-const Transaction = require('../models/transaction.model');
 const Lease = require('../models/lease.model');
 const { sendEmail } = require('../services/email.service');
 const { sendSMS } = require('../services/sms.service'); 
@@ -23,15 +22,12 @@ exports.getDashboardStats = async (req, res) => {
     const countRole = (role) =>
       User.countDocuments({ $or: [{ role }, { roles: role }] });
 
-    const monthlySum = (from, to) =>
-      Transaction.aggregate([
-        { $match: { status: 'completed', createdAt: to ? { $gte: from, $lt: to } : { $gte: from } } },
-        { $group: { _id: null, total: { $sum: '$amount' } } },
-      ]).then((r) => r[0]?.total || 0);
+    // The same sums the money pages use, over every building, so they agree.
+    const everything = require('../services/portfolio.service').summary({ role: 'super_admin' }, { startDate: startOfPrevMonth });
 
     const [
-      users, activeUsers, properties, occupiedProperties,
-      transactions, monthlyRevenue, prevMonthlyRevenue, activeLeases,
+      users, activeUsers, properties, portfolio,
+      transactions, activeLeases,
       tenants, landlords, managers, agents, vendors,
       pendingMaintenance, totalMaintenance, completedMaintenance,
       newUsersThisMonth, newUsersPrevMonth,
@@ -39,10 +35,8 @@ exports.getDashboardStats = async (req, res) => {
       User.countDocuments(),
       User.countDocuments({ status: 'active' }),
       Property.countDocuments(),
-      Property.countDocuments({ status: 'occupied' }),
-      Transaction.countDocuments({ status: 'completed', createdAt: { $gte: startOfMonth } }),
-      monthlySum(startOfMonth),
-      monthlySum(startOfPrevMonth, startOfMonth),
+      everything,
+      require('../models/payment.model').countDocuments({ status: { $in: ['completed', 'verified'] }, paymentDate: { $gte: startOfMonth } }),
       Lease.countDocuments({ status: 'active', endDate: { $gte: new Date() } }),
       countRole('tenant'), countRole('landlord'), countRole('manager'),
       countRole('agent'), countRole('vendor'),
@@ -53,6 +47,7 @@ exports.getDashboardStats = async (req, res) => {
       User.countDocuments({ createdAt: { $gte: startOfPrevMonth, $lt: startOfMonth } }),
     ]);
 
+    const [prevMonthlyRevenue = 0, monthlyRevenue = 0] = portfolio.months.map((m) => m.collected);
     const pct = (num, den) => (den > 0 ? Math.round((num / den) * 1000) / 10 : 0);
     const growth = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : 0);
 
@@ -61,7 +56,7 @@ exports.getDashboardStats = async (req, res) => {
         totalUsers: users,
         activeUsers,
         totalProperties: properties,
-        occupancyRate: pct(occupiedProperties, properties),
+        occupancyRate: portfolio.totals.occupancyRate,
         monthlyTransactions: transactions,
         monthlyRevenue,
         revenueGrowth: growth(monthlyRevenue, prevMonthlyRevenue),
@@ -543,25 +538,8 @@ exports.systemMaintenance = async (req, res) => {
       return res.status(400).json({ error: 'Invalid maintenance action' });
     }
 
-    let result;
-    switch (action) {
-      case 'backup-database':
-        result = await databaseBackup();
-        break;
-      case 'clear-cache':
-        result = await clearApplicationCache();
-        break;
-      case 'send-reminders':
-        result = await sendRentReminders();
-        break;
-    }
-
-    logAdminActivity(req.user._id, 'SYSTEM_MAINTENANCE', { action });
-    res.json({
-      message: 'Maintenance action completed',
-      action,
-      result
-    });
+    // None of these jobs has been built, so say so instead of failing.
+    return res.status(501).json({ error: 'Not available', message: 'This maintenance job is not set up. Rent reminders go out by themselves every morning.' });
 
   } catch (error) {
     logAdminActivity(req.user._id, 'MAINTENANCE_FAILED', error.message);

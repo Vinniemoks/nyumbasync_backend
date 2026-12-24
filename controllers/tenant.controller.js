@@ -1,5 +1,6 @@
 const User = require('../models/user.model');
 const logger = require('../utils/logger');
+const { isLate } = require('../utils/due');
 
 // Get tenant profile
 exports.getProfile = async (req, res) => {
@@ -34,24 +35,6 @@ exports.getProfile = async (req, res) => {
   } catch (error) {
     logger.error('Error fetching tenant profile:', error);
     res.status(500).json({ error: 'Failed to fetch tenant profile' });
-  }
-};
-
-// Get tenant statistics
-exports.getTenantStats = async (req, res) => {
-  try {
-    const tenantId = req.params.tenantId || req.user.id;
-    
-    // TODO: Implement actual statistics calculation
-    res.json({
-      totalPayments: 0,
-      pendingPayments: 0,
-      maintenanceRequests: 0,
-      leaseEndDate: null
-    });
-  } catch (error) {
-    logger.error('Error fetching tenant stats:', error);
-    res.status(500).json({ error: 'Failed to fetch tenant statistics' });
   }
 };
 
@@ -97,7 +80,7 @@ exports.getCurrentRent = async (req, res) => {
       balance: owed.reduce((sum, i) => sum + Math.max(0, i.total - i.amountPaid), 0),
       invoiceId: oldest?._id || null,
       dueDate: isoDay(new Date(due)),
-      status: oldest ? (new Date(oldest.dueDate) < now ? 'overdue' : 'due') : 'paid',
+      status: oldest ? (isLate(oldest.dueDate, now) ? 'overdue' : 'due') : 'paid',
       propertyId: property?._id,
       propertyName: property?.title,
       unit,

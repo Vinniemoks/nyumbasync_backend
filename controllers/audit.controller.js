@@ -1,4 +1,5 @@
 const AuditLog = require('../models/audit-log.model');
+const User = require('../models/user.model');
 const escapeRegex = require('../utils/escape-regex');
 const { logAdminActivity } = require('../utils/logger');
 

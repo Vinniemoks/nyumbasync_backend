@@ -1,6 +1,17 @@
 // Test setup file
 require('dotenv').config({ path: '.env.test' });
 
+// supertest starts a server on a free port and calls it on 127.0.0.1. Another
+// program on the same machine can take that number on 127.0.0.1 while the test is
+// running and answer in its place, which made tests fail now and then. The server
+// listens on every address, so call it on the other local one.
+const Test = require('supertest/lib/test');
+if (!Test.prototype.callsOwnServer) {
+  const { serverAddress } = Test.prototype;
+  Test.prototype.callsOwnServer = true;
+  Test.prototype.serverAddress = function (...args) { return serverAddress.apply(this, args).replace('//127.0.0.1:', '//[::1]:'); };
+}
+
 // Set test environment
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-for-testing-only';

@@ -18,7 +18,8 @@ const OWNER = ['landlord', 'agent', 'manager'];
 
 // Owner side
 router.get('/defaults', authenticate(OWNER), c.getDefaults);
-router.get('/invites', authenticate(OWNER), asyncHandler(c.listInvites));
+// Admins look at every building, so they may see who has been invited, not invite.
+router.get('/invites', authenticate([...OWNER, 'admin', 'super_admin']), asyncHandler(c.listInvites));
 router.post('/invites', authenticate(OWNER), asyncHandler(c.createInvite));
 router.post('/invites/:id/resend', authenticate(OWNER), asyncHandler(c.resendInvite));
 router.delete('/invites/:id', authenticate(OWNER), asyncHandler(c.revokeInvite));

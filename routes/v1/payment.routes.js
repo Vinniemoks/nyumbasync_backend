@@ -92,11 +92,11 @@ router.post('/card/initiate',
 
 // Landlord: bank payments awaiting verification + approve/reject.
 router.get('/pending-verification',
-  authenticate('landlord'),
+  authenticate(['landlord', 'manager', 'admin', 'super_admin']),
   paymentController.listPendingVerification
 );
 router.post('/:id/verify',
-  authenticate('landlord'),
+  authenticate(['landlord', 'manager', 'admin', 'super_admin']),
   paymentController.verifyPayment
 );
 

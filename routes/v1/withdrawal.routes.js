@@ -5,6 +5,8 @@ const { authenticate } = require('../../middlewares/auth.middleware');
 
 // Only money-collecting roles can see balances or move funds out.
 const PAYEE_ROLES = ['landlord', 'manager', 'agent', 'admin'];
+// Asking for a code and reading your own history are the same for vendors.
+const ANY_PAYEE = [...PAYEE_ROLES, 'vendor'];
 
 router.get('/balance',
   authenticate(PAYEE_ROLES),
@@ -13,7 +15,7 @@ router.get('/balance',
 
 // Email a one-time withdrawal code (fallback for accounts without TOTP).
 router.post('/otp',
-  authenticate(PAYEE_ROLES),
+  authenticate(ANY_PAYEE),
   withdrawalController.requestOtp
 );
 
@@ -24,7 +26,7 @@ router.post('/',
 );
 
 router.get('/',
-  authenticate(PAYEE_ROLES),
+  authenticate(ANY_PAYEE),
   withdrawalController.listWithdrawals
 );
 

@@ -1,7 +1,9 @@
 const PDFDocument = require('pdfkit');
 const Invoice = require('../models/invoice.model');
 const Lease = require('../models/lease.model');
+const { startDueLeases } = require('./lease-units.service');
 const emailService = require('./email.service');
+const { notifyUser } = require('./notify.service');
 const logger = require('../utils/logger');
 
 const KES = n => `KES ${Number(n || 0).toLocaleString('en-KE')}`;
@@ -13,6 +15,7 @@ const fmtDate = d => new Date(d).toLocaleDateString('en-KE', { year: 'numeric', 
  * @returns {{ created: number, skipped: number, invoices: Array }}
  */
 const generateMonthlyInvoices = async (refDate = new Date(), filter = {}) => {
+  await startDueLeases(filter, refDate > new Date() ? new Date() : refDate);
   const leases = await Lease.find({ status: 'active', ...filter });
 
   let created = 0;
@@ -231,6 +234,26 @@ const addLineItems = async (invoiceId, items = []) => {
 };
 
 /**
+ * Move what the last bill on this lease still owes onto this one and close the
+ * old one, so a debt is only ever on one open bill. The old bill is claimed
+ * first, and only if nobody paid it in the meantime. Does not save `invoice`.
+ */
+const takeOverLastBill = async (invoice) => {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const prior = await Invoice.billBefore(invoice.lease, invoice.periodCovered.from);
+    const line = Invoice.carriedLine(prior, invoice._id);
+    const changed = line && await Invoice.updateOne(
+      { _id: prior._id, status: prior.status, total: prior.total, amountPaid: prior.amountPaid },
+      { $set: { carriedTo: invoice._id, ...(prior.status !== 'paid' && { status: 'void' }) } }
+    );
+    if (changed && !changed.matchedCount) continue;
+    invoice.lineItems = [...invoice.lineItems.filter((li) => !Invoice.isCarried(li)), ...(line ? [line] : [])];
+    return;
+  }
+  throw new Error('The last bill kept changing. Try again.');
+};
+
+/**
  * Issue a draft invoice — flips draft → issued and emails it (sendInvoiceEmail
  * then sets status 'sent').
  */
@@ -238,10 +261,17 @@ const issueInvoice = async (invoiceId) => {
   const invoice = await Invoice.findById(invoiceId);
   if (!invoice) throw new Error('Invoice not found');
   if (invoice.status !== 'draft') return invoice;
+  await takeOverLastBill(invoice);
   invoice.status = 'issued';
   invoice.issuedAt = new Date();
   await invoice.save();
-  await sendInvoiceEmail(invoice);
+  const due = new Date(invoice.dueDate).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', timeZone: 'Africa/Nairobi' });
+  await notifyUser(invoice.tenant, {
+    role: 'tenant', type: 'rent_reminder', category: 'payment', title: 'Your rent bill is ready',
+    message: `KSh ${Number(invoice.total || 0).toLocaleString('en-KE')} is due on ${due}.`, actionUrl: '/tenant-dashboard/rent'
+  });
+  // The bill is out even if the email is not: the tenant already sees it.
+  await sendInvoiceEmail(invoice).catch((err) => logger.error(`Invoice email failed for ${invoice.invoiceNumber}:`, err));
   return invoice;
 };
 
@@ -260,6 +290,8 @@ const settleForPayment = async ({ invoiceId, tenant, property, payment } = {}) =
 
   if (invoiceId) {
     invoice = await Invoice.findById(invoiceId);
+    // What this bill owed may have moved to a newer one since.
+    while (invoice?.status === 'void' && invoice.carriedTo) invoice = await Invoice.findById(invoice.carriedTo);
     // Don't re-settle an already-paid/void invoice.
     if (invoice && !OPEN_STATUSES.includes(invoice.status)) return invoice;
   }
@@ -273,7 +305,22 @@ const settleForPayment = async ({ invoiceId, tenant, property, payment } = {}) =
   }
 
   if (!invoice) return null;
-  return markPaid(invoice, payment);
+
+  // Money beyond this bill goes to the other open bills on the lease, oldest
+  // first. Only when none are left does it stay as credit.
+  const left = (i) => Math.max(0, (i.total || 0) - (i.amountPaid || 0));
+  const others = invoice.lease && payment?.amount > left(invoice)
+    ? await Invoice.find({ lease: invoice.lease, _id: { $ne: invoice._id }, status: { $in: OPEN_STATUSES } }).sort({ 'periodCovered.from': 1 })
+    : [];
+  if (!others.length) return markPaid(invoice, payment);
+  let rest = Number(payment.amount);
+  const queue = [invoice, ...others];
+  for (const [n, bill] of queue.entries()) {
+    const part = n === queue.length - 1 ? rest : Math.min(rest, left(bill));
+    if (part > 0) await markPaid(bill, { _id: payment._id, amount: part });
+    rest -= part;
+  }
+  return invoice;
 };
 
 /**
@@ -290,7 +337,8 @@ const applyLateFees = async (refDate = new Date()) => {
     try {
       if (!inv.lateFeeApplied) {
         const pct = inv.lease?.terms?.lateFeePercentage ?? 5;
-        const feeBase = inv.subtotal || 0;
+        // On this month's rent only: not on water, older debt or earlier fees.
+        const feeBase = inv.lineItems.filter(li => li.accountingCode === 'RENT').reduce((sum, li) => sum + (li.amount || 0), 0);
         const fee = Math.round((feeBase * pct) / 100);
         if (fee > 0) {
           inv.lineItems.push({
@@ -314,6 +362,7 @@ const applyLateFees = async (refDate = new Date()) => {
 };
 
 module.exports = {
+  takeOverLastBill,
   generateMonthlyInvoices,
   renderInvoicePdf,
   sendInvoiceEmail,

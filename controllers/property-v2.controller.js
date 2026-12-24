@@ -6,6 +6,7 @@
 const { Property, Contact, User, PropertyInterest } = require('../models');
 const escapeRegex = require('../utils/escape-regex');
 const logger = require('../utils/logger');
+const Lease = require('../models/lease.model');
 const propertyNotificationService = require('../services/property-notification.service');
 const {
   visibleTo, canViewProperty, seesAllProperties, isTenantOf, publicView, tenantView
@@ -214,7 +215,8 @@ exports.createProperty = async (req, res) => {
   try {
     const payload = { ...req.body };
 
-    // Enforce the authenticated landlord when not provided by an admin/manager
+    // Only managers and admins may add a property for somebody else.
+    if (!PROPERTY_PRIVILEGED_ROLES.includes(req.user?.role)) delete payload.landlord;
     if (!payload.landlord && req.user) {
       payload.landlord = req.user._id;
       const held = [req.user.role, ...(req.user.roles || [])];
@@ -371,6 +373,11 @@ exports.deleteProperty = async (req, res) => {
     // Ownership check — a landlord may only delete their own property (H7).
     if (!canManageProperty(req.user, property)) {
       return res.status(403).json({ success: false, error: 'You do not have permission to delete this property' });
+    }
+
+    // A home people still live in keeps its record: their lease and rent hang off it.
+    if (await Lease.exists({ property: property._id, status: 'active' })) {
+      return res.status(409).json({ success: false, error: 'People still live here. End their leases before you delete this property.' });
     }
 
     await Property.findByIdAndDelete(req.params.id);
@@ -678,7 +685,7 @@ exports.getAreaStats = async (req, res) => {
  */
 exports.getRentStats = async (req, res) => {
   try {
-    const stats = await Property.getRentStats();
+    const stats = req.query.by === 'type' ? await Property.getRentStats('$type') : await Property.getRentStats();
 
     res.json({
       success: true,

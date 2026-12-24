@@ -104,11 +104,11 @@ describe('requests a landlord answers', () => {
     expect((await call('get', '/tenant/lease/renewals', tenant)).body.requests[0]).toMatchObject({ status: 'approved', answer: 'Same rent' });
     expect((await call('get', '/notifications', tenant)).body.data[0].message).toBe('Same rent');
   });
-  it('takes deductions off a deposit, but never more than the deposit', async () => {
+  it('takes deductions off the deposit in the lease, whatever the tenant typed, but never more than it', async () => {
     const deposit = (await inbox(landlord)).find((r) => r.kind === 'deposit');
     const answer = (deductions) => call('put', `/requests/deposit/${deposit.id}`, landlord, { status: 'approved', deductions });
-    expect((await answer([{ description: 'Door', amount: 40000 }])).status).toBe(400);
-    expect((await answer([{ description: 'Door', amount: 5000 }])).body.request.amount).toBe(25000);
+    expect((await answer([{ description: 'Door', amount: 60000 }])).status).toBe(400);
+    expect((await answer([{ description: 'Door', amount: 5000 }])).body.request.amount).toBe(45000);
   });
   it('a cancelled move-out really is cancelled', async () => {
     const move = await MoveOutRequest.findOne({ tenant: tenant.user._id });

@@ -9,7 +9,7 @@ const monitoringController = {
       const health = await systemMonitor.runHealthChecks();
 
       // Log if status is degraded
-      if (health.status === 'degraded') {
+      if (health.status === 'degraded' && req.user) {
         await logAdminActivity(req.user._id, 'HEALTH_CHECK_DEGRADED', health);
       }
 

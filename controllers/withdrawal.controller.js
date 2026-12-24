@@ -179,6 +179,13 @@ exports.createWithdrawal = async (req, res) => {
       mfaMethod
     });
 
+    // Two requests sent together can both pass the check above. Count again now
+    // that this one is recorded, and take it back if the money is not there.
+    if (await Withdrawal.totalWithdrawn(req.user.id) > collected) {
+      await withdrawal.deleteOne();
+      return res.status(409).json({ error: 'Another withdrawal is already using this money. Check your balance and try again.' });
+    }
+
     return res.status(201).json({
       success: true,
       withdrawal: {
@@ -255,26 +262,32 @@ exports.createVendorWithdrawal = async (req, res) => {
       });
     }
 
-    let wallet = await VendorWallet.findOne({ vendorUser: req.user.id });
-    if (!wallet) {
-      return res.status(400).json({ error: 'You have no earnings available to withdraw' });
-    }
-
-    if (amt > wallet.availableBalance) {
+    // Check and take the money in one step, so two requests cannot both have it.
+    const taken = await VendorWallet.findOneAndUpdate(
+      { vendorUser: req.user.id, availableBalance: { $gte: amt } },
+      { $inc: { availableBalance: -amt } },
+      { new: true }
+    );
+    if (!taken) {
+      const wallet = await VendorWallet.findOne({ vendorUser: req.user.id });
+      if (!wallet) return res.status(400).json({ error: 'You have no earnings available to withdraw' });
       return res.status(400).json({ error: `Amount exceeds your available balance of KES ${wallet.availableBalance.toLocaleString()}` });
     }
 
-    wallet.availableBalance -= amt;
-    await wallet.save();
-
-    const withdrawal = await Withdrawal.create({
-      user: req.user.id,
-      amount: amt,
-      method: 'mpesa',
-      destination: { phone },
-      mfaMethod,
-      status: 'queued'
-    });
+    let withdrawal;
+    try {
+      withdrawal = await Withdrawal.create({
+        user: req.user.id,
+        amount: amt,
+        method: 'mpesa',
+        destination: { phone },
+        mfaMethod,
+        status: 'queued'
+      });
+    } catch (err) {
+      await VendorWallet.updateOne({ vendorUser: req.user.id }, { $inc: { availableBalance: amt } });
+      throw err;
+    }
 
     return res.status(201).json({
       success: true,
@@ -284,7 +297,7 @@ exports.createVendorWithdrawal = async (req, res) => {
         amount: withdrawal.amount,
         method: withdrawal.method,
         status: withdrawal.status,
-        remainingBalance: wallet.availableBalance,
+        remainingBalance: taken.availableBalance,
         createdAt: withdrawal.createdAt
       },
       message: `Withdrawal ${withdrawal.reference} queued. It will be sent to your M-Pesa shortly.`

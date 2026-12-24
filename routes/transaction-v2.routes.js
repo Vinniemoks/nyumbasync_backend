@@ -7,7 +7,7 @@ const express = require('express');
 const router = express.Router();
 const transactionController = require('../controllers/transaction-v2.controller');
 const { authenticate } = require('../middlewares/auth.middleware');
-const { scopeDeals, ownDeal, ownContact } = require('../middlewares/crm-scope.middleware');
+const { scopeDeals, ownDeal, ownContact, mayLink } = require('../middlewares/crm-scope.middleware');
 
 // Staff-only transaction pipeline. Previously unauthenticated (assessment C3).
 const STAFF_ROLES = ['landlord', 'manager', 'agent', 'admin', 'super_admin'];
@@ -27,8 +27,8 @@ router.get('/stats/pipeline', transactionController.getPipelineStats);
 // CRUD routes
 router.get('/', transactionController.getAllTransactions);
 router.get('/:id', transactionController.getTransactionById);
-router.post('/', transactionController.createTransaction);
-router.put('/:id', transactionController.updateTransaction);
+router.post('/', mayLink, transactionController.createTransaction);
+router.put('/:id', mayLink, transactionController.updateTransaction);
 router.delete('/:id', transactionController.deleteTransaction);
 
 // Transaction-specific actions
@@ -39,7 +39,7 @@ router.post('/:id/tasks', transactionController.addTask);
 router.put('/:id/tasks/:taskId/complete', transactionController.completeTask);
 router.post('/:id/documents', transactionController.addDocument);
 router.post('/:id/notes', transactionController.addNote);
-router.post('/:id/contacts', transactionController.addContact);
+router.post('/:id/contacts', mayLink, transactionController.addContact);
 
 // Tenant portal integration
 router.post('/:id/generate-verification-code', transactionController.generateVerificationCode);

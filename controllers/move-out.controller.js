@@ -106,12 +106,11 @@ exports.getCurrentMoveOutRequest = async (req, res) => {
   try {
     const userId = req.user.id;
     
-    const moveOutRequest = await MoveOutRequest.findOne({
-      tenant: userId,
-      status: { $in: ['pending', 'approved', 'inspection_scheduled', 'inspection_completed'] }
-    })
-      .populate('property', 'address unitNumber')
-      .sort('-createdAt');
+    const latest = (status) => MoveOutRequest.findOne({ tenant: userId, status }).populate('property', 'title address unitNumber').sort('-createdAt');
+    // After moving out the request stays in view, so the deposit can be claimed,
+    // until the tenant starts a new lease.
+    const moveOutRequest = await latest({ $in: OPEN })
+      || (!(await Lease.exists({ tenant: userId, status: 'active' })) && await latest('completed')) || null;
     
     res.json(moveOutRequest);
   } catch (error) {

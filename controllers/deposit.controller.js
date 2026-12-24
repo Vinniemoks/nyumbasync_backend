@@ -6,7 +6,7 @@ const logger = require('../utils/logger');
 exports.requestDepositRefund = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { moveOutRequestId, depositAmount, bankDetails } = req.body;
+    const { moveOutRequestId, bankDetails } = req.body;
     
     // Verify move-out request exists and belongs to user
     const moveOutRequest = await MoveOutRequest.findOne({
@@ -24,13 +24,18 @@ exports.requestDepositRefund = async (req, res) => {
       return res.status(400).json({ error: 'Deposit refund already requested' });
     }
     
+    // The amount comes from the signed lease, never from the request.
+    const lease = await require('../models/lease.model').findById(moveOutRequest.lease).select('terms.depositAmount');
+    const held = lease?.terms?.depositAmount ?? 0;
+    if (!(held > 0)) return res.status(400).json({ error: 'No deposit is recorded on your lease. Ask your landlord to check it.' });
+
     const refundRequest = await DepositRefund.create({
       moveOutRequest: moveOutRequestId,
       tenant: userId,
       property: moveOutRequest.property,
       lease: moveOutRequest.lease,
-      depositAmount,
-      refundAmount: depositAmount, // Will be recalculated after deductions
+      depositAmount: held,
+      refundAmount: held, // Will be recalculated after deductions
       bankDetails,
       status: 'submitted',
       stages: [
