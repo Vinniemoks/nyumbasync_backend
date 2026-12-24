@@ -3,8 +3,12 @@ const invoiceService = require('../services/invoice.service');
 const emailService = require('../services/email.service');
 const { notifyUser } = require('../services/notify.service');
 const logger = require('../utils/logger');
+const { dayStart } = require('../utils/due');
 
 const fmtDate = d => new Date(d).toLocaleDateString('en-KE', { year: 'numeric', month: 'long', day: 'numeric' });
+const kes = n => Number(n || 0).toLocaleString('en-KE');
+// What is still to be paid, so part payments are never asked for again.
+const stillOwed = inv => Math.max(0, (inv.total || 0) - (inv.amountPaid || 0));
 const REMINDER_DAYS = parseInt(process.env.RENT_REMINDER_DAYS || '3', 10);
 const PAYMENT_URL = `${process.env.FRONTEND_URL || 'https://nyumbasync.co.ke'}/dashboard/rent`;
 
@@ -55,14 +59,14 @@ const runDailyMaintenance = async (refDate = new Date()) => {
   const soon = new Date(refDate);
   soon.setDate(soon.getDate() + REMINDER_DAYS);
   const dueSoon = await Invoice.find({
-    status: { $in: ['issued', 'sent'] },
+    status: { $in: ['issued', 'sent', 'partially_paid'] },
     reminderSentAt: { $exists: false },
     dueDate: { $gte: refDate, $lte: soon }
   }).populate('tenant property');
 
   let reminders = 0;
   for (const inv of dueSoon) {
-    if (!inv.tenant?.email) continue;
+    if (!inv.tenant?.email || !stillOwed(inv)) continue;
     try {
       await emailService.sendEmail(
         inv.tenant.email,
@@ -70,7 +74,7 @@ const runDailyMaintenance = async (refDate = new Date()) => {
         'rent-reminder',
         {
           firstName: inv.tenant.firstName || 'Tenant',
-          amount: Number(inv.total || 0).toLocaleString('en-KE'),
+          amount: kes(stillOwed(inv)),
           dueDate: fmtDate(inv.dueDate),
           propertyAddress: inv.property?.title || inv.property?.address || 'your property',
           paymentUrl: PAYMENT_URL
@@ -92,8 +96,11 @@ const runDailyMaintenance = async (refDate = new Date()) => {
 
   let notices = 0;
   for (const inv of overdue) {
-    if (!inv.tenant?.email) continue;
-    const daysOverdue = Math.max(0, Math.ceil((refDate - new Date(inv.dueDate)) / 86400000));
+    const owed = stillOwed(inv);
+    if (!inv.tenant?.email || !owed) continue;
+    const daysOverdue = Math.max(0, Math.round((dayStart(refDate) - dayStart(inv.dueDate)) / 86400000));
+    // Money already paid goes to the rent first; the fee is shown on its own line.
+    const fee = Math.min(inv.lateFee || 0, owed);
     try {
       await emailService.sendEmail(
         inv.tenant.email,
@@ -101,11 +108,11 @@ const runDailyMaintenance = async (refDate = new Date()) => {
         'rent-overdue',
         {
           firstName: inv.tenant.firstName || 'Tenant',
-          amount: Number(inv.subtotal || 0).toLocaleString('en-KE'),
+          amount: kes(owed - fee),
           dueDate: fmtDate(inv.dueDate),
           daysOverdue,
-          lateFee: inv.lateFee ? Number(inv.lateFee).toLocaleString('en-KE') : null,
-          totalAmount: Number(inv.total || 0).toLocaleString('en-KE'),
+          lateFee: fee ? kes(fee) : null,
+          totalAmount: kes(owed),
           paymentUrl: PAYMENT_URL
         }
       );
