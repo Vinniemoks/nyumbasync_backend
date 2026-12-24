@@ -157,10 +157,10 @@ exports.uploadDocument = async (req, res) => {
       fileSize: file.size,
       uploadedBy: userId,
       uploadedByRole: req.user.role,
-      tenant: tenantId,
-      landlord: landlordId,
-      property: propertyId,
-      lease: leaseId
+      tenant: tenantId || undefined,
+      landlord: landlordId || (req.user.role === 'landlord' ? userId : undefined),
+      property: propertyId || undefined,
+      lease: leaseId || undefined
     });
     
     res.status(201).json({ success: true, document });
@@ -340,6 +340,13 @@ exports.uploadTenantDocument = async (req, res) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
     
+    // Private to the tenant unless they choose to share it with their landlord.
+    let shared = {};
+    if (String(req.body.shareWithLandlord) === 'true') {
+      const { property } = await require('../utils/scope').homeOf(req.user);
+      if (property) shared = { landlord: property.landlord, property: property._id };
+    }
+
     const document = await Document.create({
       name: name || file.originalname,
       category: category || 'personal',
@@ -349,7 +356,8 @@ exports.uploadTenantDocument = async (req, res) => {
       fileSize: file.size,
       uploadedBy: userId,
       uploadedByRole: 'tenant',
-      tenant: userId
+      tenant: userId,
+      ...shared
     });
     
     res.status(201).json({ success: true, document });

@@ -3,12 +3,15 @@ const Vendor = require('../models/vendor.model');
 const Property = require('../models/property.model');
 const emailService = require('../services/emailService');
 const { sendToUser } = require('../websocket/server');
+const repairs = require('../services/repairs.service');
+const { byProperty, isId } = require('../utils/scope');
+const { isTenantOf, canViewProperty } = require('../utils/property-access');
 
 // Map a Maintenance doc to the shape the clients expect.
 const toMaintenanceDTO = (req) => ({
   id: req._id,
   ticketNumber: req.ticketNumber || `TKT-${req._id}`,
-  title: req.issueType,
+  title: req.title || req.issueType,
   description: req.description,
   category: req.issueType,
   priority: req.priority || 'medium',
@@ -31,10 +34,11 @@ exports.getMaintenanceRequests = async (req, res) => {
     let filter = {};
     if (req.user.role === 'tenant') {
       filter = { reportedBy: req.user.id };
-    } else if (req.user.role === 'landlord') {
-      const propertyIds = await Property.find({ landlord: req.user.id }).distinct('_id');
-      filter = { property: { $in: propertyIds } };
-    } // admin/manager → all
+    } else if (req.user.role === 'vendor') {
+      filter = { assignedVendor: { $in: await Vendor.find({ user: req.user._id }).distinct('_id') } };
+    } else {
+      filter = await byProperty(req.user); // everything, for managers and admins
+    }
 
     const requests = await Maintenance.find(filter)
       .populate('property')
@@ -156,68 +160,19 @@ exports.submitRequest = async (req, res) => {
 // Vendor updates status
 exports.updateStatus = async (req, res) => {
   try {
-    const { status, completionProof } = req.body;
-
-    const request = await Maintenance.findById(req.params.id);
-
-    // Validate vendor ownership
-    if (req.user.role === 'vendor' &&
-      !request.assignedVendor.equals(req.user._id)) {
-      return res.status(403).json({
-        error: 'Unauthorized - Assigned vendor only'
-      });
-    }
-
-    request.status = status;
-    if (completionProof) request.completionProof = completionProof;
-    await request.save();
-
-    // Real-time WebSocket broadcast to tenant and landlord
-    try {
-      await request.populate('property');
-      const landlordId = request.property?.landlord?.toString();
-      const tenantId = request.reportedBy?.toString();
-      if (tenantId) {
-        sendToUser(tenantId, 'maintenance:updated', {
-          requestId: request._id,
-          status,
-          timestamp: new Date()
-        });
-      }
-      if (landlordId) {
-        sendToUser(landlordId, 'maintenance:updated', {
-          requestId: request._id,
-          status,
-          timestamp: new Date()
-        });
-      }
-    } catch (wsErr) {
-      console.error('WS_VENDOR_UPDATE_FAILURE:', wsErr.message);
-    }
-
-    // TODO: Notify tenant via SMS
-
-    res.json(request);
+    res.json(await repairs.update(req.user, req.params.id, { status: req.body.status, note: req.body.note }, 'vendor'));
   } catch (err) {
-    res.status(500).json({
-      error: 'Status update failed',
-      action: 'Call tenant directly if urgent'
-    });
+    res.status(err.status || 500).json({ error: err.status ? err.message : 'Status update failed' });
   }
 };
 
-// Add these functions:
 exports.getMyRequests = async (req, res) => {
-  // Implement logic to fetch requests for the logged-in tenant
-  res.json([]); // Placeholder
+  res.json(await repairs.list(req.user, { as: 'tenant' }));
 };
 
 exports.getPropertyRequests = async (req, res) => {
-  // Implement logic to fetch requests for a property (landlord view)
-  res.json([]); // Placeholder
+  res.json(await repairs.list(req.user, { propertyId: isId(req.params.id) ? req.params.id : '0'.repeat(24) }));
 };
-
-
 
 // Get tenant maintenance requests
 exports.getTenantMaintenanceRequests = async (req, res) => {
@@ -232,7 +187,7 @@ exports.getTenantMaintenanceRequests = async (req, res) => {
     res.json(requests.map(req => ({
       id: req._id,
       ticketNumber: req.ticketNumber || `TKT-${req._id}`,
-      title: req.issueType,
+      title: req.title || req.issueType,
       description: req.description,
       category: req.issueType,
       priority: req.priority || 'medium',
@@ -268,7 +223,7 @@ exports.getTenantMaintenanceRequest = async (req, res) => {
     res.json({
       id: request._id,
       ticketNumber: request.ticketNumber || `TKT-${request._id}`,
-      title: request.issueType,
+      title: request.title || request.issueType,
       description: request.description,
       category: request.issueType,
       priority: request.priority || 'medium',
@@ -278,9 +233,8 @@ exports.getTenantMaintenanceRequest = async (req, res) => {
       statusHistory: request.statusHistory || [],
       assignedVendor: request.assignedVendor ? {
         id: request.assignedVendor._id,
-        name: request.assignedVendor.name,
-        phone: request.assignedVendor.phone,
-        estimatedArrival: 'Within 24 hours'
+        name: request.assignedVendor.company,
+        phone: request.assignedVendor.contact
       } : null
     });
   } catch (error) {
@@ -298,12 +252,16 @@ exports.createMaintenanceRequest = async (req, res) => {
     if (!propertyId || !description) {
       return res.status(400).json({ error: 'propertyId and description are required' });
     }
+    const home = isId(propertyId) && await Property.findById(propertyId);
+    if (!home || !(await isTenantOf(req.user, home) || canViewProperty(req.user, home))) {
+      return res.status(404).json({ error: 'That property was not found on your account' });
+    }
 
     const request = await Maintenance.create({
       property: propertyId,
       reportedBy: userId,
-      issueType: category || title,
-      title: title,
+      issueType: repairs.CATEGORIES.includes(category) ? category : 'other',
+      title,
       description,
       priority: priority || 'medium',
       // 'reported' is the model's initial status enum value (not 'submitted').
@@ -345,7 +303,7 @@ exports.createMaintenanceRequest = async (req, res) => {
       id: request._id,
       // The model doesn't persist ticketNumber; derive it like the GET endpoints.
       ticketNumber: request.ticketNumber || `TKT-${request._id}`,
-      title: request.issueType,
+      title: request.title || request.issueType,
       description: request.description,
       category: request.issueType,
       priority: request.priority,
@@ -369,16 +327,16 @@ exports.updateMaintenanceRequest = async (req, res) => {
     const request = await Maintenance.findOneAndUpdate(
       { _id: id, reportedBy: userId },
       {
-        status,
+        ...(status ? { status } : {}),
         $push: {
           statusHistory: {
             status,
-            timestamp: new Date(),
+            at: new Date(),
             note
           }
         }
       },
-      { new: true }
+      { new: true, runValidators: true }
     ).populate('property reportedBy');
 
     if (!request) {

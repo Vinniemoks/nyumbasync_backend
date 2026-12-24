@@ -7,6 +7,8 @@ const Notification = require('../models/notification.model');
 const notificationService = require('../services/notification.service');
 const logger = require('../utils/logger');
 
+const mine = (req, id) => ({ _id: id, recipient: req.user?._id || req.tenantContact?._id || null });
+
 /**
  * Get all notifications for authenticated user
  * GET /api/notifications
@@ -57,7 +59,7 @@ exports.getNotifications = async (req, res) => {
  */
 exports.getNotificationById = async (req, res) => {
   try {
-    const notification = await Notification.findById(req.params.id)
+    const notification = await Notification.findOne(mine(req, req.params.id))
       .populate('relatedEntity.entityId');
 
     if (!notification) {
@@ -87,7 +89,7 @@ exports.getNotificationById = async (req, res) => {
 exports.markAsRead = async (req, res) => {
   try {
     // Route param is :notificationId; accept :id too for robustness.
-    const notification = await Notification.findById(req.params.notificationId || req.params.id);
+    const notification = await Notification.findOne(mine(req, req.params.notificationId || req.params.id));
 
     if (!notification) {
       return res.status(404).json({
@@ -165,7 +167,7 @@ exports.getUnreadCount = async (req, res) => {
  */
 exports.deleteNotification = async (req, res) => {
   try {
-    const notification = await Notification.findByIdAndDelete(req.params.notificationId || req.params.id);
+    const notification = await Notification.findOneAndDelete(mine(req, req.params.notificationId || req.params.id));
 
     if (!notification) {
       return res.status(404).json({

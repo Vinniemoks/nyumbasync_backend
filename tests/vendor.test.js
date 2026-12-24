@@ -147,7 +147,7 @@ describe('Vendor Controller Tests', () => {
   describe('PUT /api/v1/vendors/:id', () => {
     let vendorId;
     beforeEach(async () => {
-      const vendor = await Vendor.create(sampleVendor({ company: 'Update Test Vendor', rating: 4.0 }));
+      const vendor = await Vendor.create(sampleVendor({ company: 'Update Test Vendor', rating: 4.0, addedBy: landlordUser._id }));
       vendorId = vendor._id;
     });
 
@@ -175,6 +175,16 @@ describe('Vendor Controller Tests', () => {
       const after = await Vendor.findById(vendorId);
       expect(after.rating).toBe(before.rating);
       expect(String(after.user)).toBe(String(before.user));
+    });
+
+    it('does not let a landlord change a vendor somebody else added, or one with an account', async () => {
+      const others = await Vendor.create(sampleVendor({ company: 'Theirs' }));
+      const withAccount = await Vendor.create(sampleVendor({ company: 'Own account', addedBy: landlordUser._id, user: new mongoose.Types.ObjectId() }));
+      for (const v of [others, withAccount]) {
+        for (const method of ['put', 'delete']) {
+          await request(app)[method](`/api/v1/vendors/${v._id}`).set('Authorization', `Bearer ${landlordToken}`).send({ company: 'Mine now' }).expect(404);
+        }
+      }
     });
 
     it('should reject update by tenant', async () => {

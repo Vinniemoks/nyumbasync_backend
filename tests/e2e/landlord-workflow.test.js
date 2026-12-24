@@ -123,7 +123,8 @@ describe('E2E: Landlord Workflow', () => {
       tenant.token
     );
 
-    // 2. Tenant submits maintenance
+    // 2. Tenant moves in and submits maintenance
+    await require('../helpers/factories').moveIn(tenant.token, property._id);
     await request(app)
       .post('/api/v1/tenant/maintenance')
       .set('Authorization', `Bearer ${tenant.token}`)

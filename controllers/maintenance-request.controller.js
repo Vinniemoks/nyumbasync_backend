@@ -8,6 +8,11 @@ const { Contact, Property } = require('../models');
 const Vendor = require('../models/vendor.model');
 const VendorWallet = require('../models/vendor-wallet.model');
 const logger = require('../utils/logger');
+const { sanitizeBody } = require('../utils/sanitize-body');
+const { visibleTo } = require('../utils/property-access');
+
+// Set by the actions below, never by a request body.
+const PROTECTED = ['requestNumber', 'statusHistory', 'acknowledgedBy', 'completedAt', 'closedAt', 'tenantRating', 'tenantFeedback'];
 const { checkUsageLimitForUserId } = require('../services/subscription.service');
 const configService = require('../services/config.service');
 const { sendToUser } = require('../websocket/server');
@@ -40,11 +45,13 @@ const broadcastMaintenanceUpdate = (request, extra = {}) => {
  */
 exports.createRequest = async (req, res) => {
   try {
-    const requestData = req.body;
+    const requestData = sanitizeBody(req.body, PROTECTED);
     
     // If tenant is authenticated via portal
     if (req.tenantContact) {
       requestData.tenant = req.tenantContact._id;
+    } else if (!(await Property.exists({ $and: [{ _id: requestData.property }, visibleTo(req.user)] }))) {
+      return res.status(404).json({ success: false, error: 'Property not found' });
     }
     
     const request = await MaintenanceRequest.create(requestData);
@@ -87,7 +94,7 @@ exports.getAllRequests = async (req, res) => {
       tenant
     } = req.query;
     
-    const query = {};
+    const query = { $and: [req.scope || {}] };
     
     if (status) query.status = status;
     if (priority) query.priority = priority;
@@ -169,7 +176,7 @@ exports.updateRequest = async (req, res) => {
   try {
     const request = await MaintenanceRequest.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      sanitizeBody(req.body, [...PROTECTED, 'tenant', 'property', 'status']),
       { new: true, runValidators: true }
     );
     
@@ -561,7 +568,7 @@ exports.getByTenant = async (req, res) => {
     const requests = await MaintenanceRequest.findByTenant(
       req.params.tenantId,
       { status }
-    );
+    ).find(req.scope);
     
     res.json({
       success: true,
@@ -587,7 +594,7 @@ exports.getByProperty = async (req, res) => {
     const requests = await MaintenanceRequest.findByProperty(
       req.params.propertyId,
       { status }
-    );
+    ).find(req.scope);
     
     res.json({
       success: true,
@@ -609,7 +616,7 @@ exports.getByProperty = async (req, res) => {
  */
 exports.getOpenRequests = async (req, res) => {
   try {
-    const requests = await MaintenanceRequest.findOpenRequests();
+    const requests = await MaintenanceRequest.findOpenRequests(req.scope);
     
     res.json({
       success: true,
@@ -631,7 +638,7 @@ exports.getOpenRequests = async (req, res) => {
  */
 exports.getOverdueRequests = async (req, res) => {
   try {
-    const requests = await MaintenanceRequest.findOverdueRequests();
+    const requests = await MaintenanceRequest.findOverdueRequests(req.scope);
     
     res.json({
       success: true,
@@ -653,7 +660,7 @@ exports.getOverdueRequests = async (req, res) => {
  */
 exports.getEmergencyRequests = async (req, res) => {
   try {
-    const requests = await MaintenanceRequest.findEmergencyRequests();
+    const requests = await MaintenanceRequest.findEmergencyRequests(req.scope);
     
     res.json({
       success: true,

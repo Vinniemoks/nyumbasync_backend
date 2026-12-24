@@ -21,13 +21,13 @@ const parseServices = (value) => {
  * the contact email) are touched on an existing profile; a new one is seeded
  * from the account (name, phone, email).
  */
-async function saveVendorServices(user, services) {
+async function saveVendorServices(user, services, company) {
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email;
   return Vendor.findOneAndUpdate(
     { user: user._id },
     {
       $set: { services, ...(user.email ? { email: user.email } : {}) },
-      $setOnInsert: { user: user._id, company: name, contact: user.phone },
+      $setOnInsert: { user: user._id, company: company || name, contact: user.phone },
     },
     { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
   );

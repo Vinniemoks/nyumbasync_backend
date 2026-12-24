@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const configController = require('../../controllers/config.controller');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const { validate } = require('../../middlewares/validation');
 const { body, param, query } = require('express-validator');
 
@@ -36,7 +36,7 @@ router.put(
 // Get all configurations
 router.get(
   '/',
-  authenticate(),
+  authMiddleware,
   [
     query('category').optional().isString(),
     validate
@@ -47,7 +47,7 @@ router.get(
 // Get single configuration
 router.get(
   '/:key',
-  authenticate(),
+  authMiddleware,
   [
     param('key').isString().trim().notEmpty(),
     validate

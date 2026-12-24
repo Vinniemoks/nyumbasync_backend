@@ -4,7 +4,10 @@ const User = require('../models/user.model');
 const { sanitizeBody } = require('../utils/sanitize-body');
 
 // Vendor fields the server controls — clients must not set these (C6).
-const VENDOR_PROTECTED = ['user', 'rating'];
+const VENDOR_PROTECTED = ['user', 'rating', 'addedBy', 'commissionRate'];
+const { seesAllProperties } = require('../utils/property-access');
+// Staff may change any vendor; a landlord only one they added that has no account.
+const editable = (req) => ({ _id: req.params.id, ...(seesAllProperties(req.user) ? {} : { addedBy: req.user._id, user: null }) });
 const logger = require('../utils/logger');
 const communicationService = require('../services/communication.service');
 const notificationService = require('../services/notification.service');
@@ -140,7 +143,7 @@ exports.getVendorById = async (req, res) => {
 // Create vendor
 exports.createVendor = async (req, res) => {
   try {
-    const vendor = new Vendor(sanitizeBody(req.body, VENDOR_PROTECTED));
+    const vendor = new Vendor({ ...sanitizeBody(req.body, VENDOR_PROTECTED), addedBy: req.user._id });
     await vendor.save();
     res.status(201).json(vendor);
   } catch (error) {
@@ -152,8 +155,7 @@ exports.createVendor = async (req, res) => {
 // Update vendor
 exports.updateVendor = async (req, res) => {
   try {
-    const { id } = req.params;
-    const vendor = await Vendor.findByIdAndUpdate(id, sanitizeBody(req.body, VENDOR_PROTECTED), { new: true });
+    const vendor = await Vendor.findOneAndUpdate(editable(req), sanitizeBody(req.body, VENDOR_PROTECTED), { new: true, runValidators: true });
     
     if (!vendor) {
       return res.status(404).json({ error: 'Vendor not found' });
@@ -169,8 +171,7 @@ exports.updateVendor = async (req, res) => {
 // Delete vendor
 exports.deleteVendor = async (req, res) => {
   try {
-    const { id } = req.params;
-    const vendor = await Vendor.findByIdAndDelete(id);
+    const vendor = await Vendor.findOneAndDelete(editable(req));
     
     if (!vendor) {
       return res.status(404).json({ error: 'Vendor not found' });

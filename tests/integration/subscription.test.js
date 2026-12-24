@@ -252,6 +252,7 @@ describe('Integration: Subscriptions', () => {
 
     const res = await request(app)
       .post(`/api/maintenance-requests/${extraRequest._id}/assign`)
+      .set('Authorization', `Bearer ${(await require('../helpers/factories').makeUser('manager')).token}`)
       .send({ vendorUserId: vendorId });
 
     expect(res.status).toBe(402);

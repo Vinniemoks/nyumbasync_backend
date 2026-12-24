@@ -29,7 +29,7 @@ exports.getAllTransactions = async (req, res) => {
       sortOrder = 'desc'
     } = req.query;
 
-    const query = {};
+    const query = { ...req.scope };
 
     // Apply filters
     if (dealType) query.dealType = dealType;
@@ -111,7 +111,7 @@ exports.getTransactionById = async (req, res) => {
  */
 exports.createTransaction = async (req, res) => {
   try {
-    const transaction = await Transaction.create(sanitizeBody(req.body, TXN_PROTECTED));
+    const transaction = await Transaction.create({ ...sanitizeBody(req.body, TXN_PROTECTED), user: req.user._id });
 
     res.status(201).json({
       success: true,
@@ -456,7 +456,7 @@ exports.addContact = async (req, res) => {
  */
 exports.getTransactionsByStage = async (req, res) => {
   try {
-    const transactions = await Transaction.findByStage(req.params.stage);
+    const transactions = await Transaction.findByStage(req.params.stage).find(req.scope);
 
     res.json({
       success: true,
@@ -478,7 +478,7 @@ exports.getTransactionsByStage = async (req, res) => {
  */
 exports.getActivePipeline = async (req, res) => {
   try {
-    const transactions = await Transaction.getActivePipeline();
+    const transactions = await Transaction.getActivePipeline().find(req.scope);
 
     res.json({
       success: true,
@@ -500,7 +500,7 @@ exports.getActivePipeline = async (req, res) => {
  */
 exports.getOverdueTransactions = async (req, res) => {
   try {
-    const transactions = await Transaction.getOverdueTransactions();
+    const transactions = await Transaction.getOverdueTransactions().find(req.scope);
 
     res.json({
       success: true,
@@ -522,7 +522,7 @@ exports.getOverdueTransactions = async (req, res) => {
  */
 exports.getPipelineStats = async (req, res) => {
   try {
-    const stats = await Transaction.getPipelineStats();
+    const stats = await Transaction.getPipelineStats(req.scope);
 
     res.json({
       success: true,

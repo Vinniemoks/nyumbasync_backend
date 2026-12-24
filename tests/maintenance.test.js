@@ -42,7 +42,7 @@ describe('Maintenance Controller Tests', () => {
     const landlord = await makeUser('landlord');
     tenantToken = tenant.token; tenantId = tenant.user._id;
     landlordToken = landlord.token; landlordId = landlord.user._id;
-    const property = await makeProperty(landlordId);
+    const property = await makeProperty(landlordId, { houses: [{ houseNumber: 'A1', status: 'occupied', tenant: tenantId }] });
     propertyId = property._id;
   });
 
@@ -118,6 +118,15 @@ describe('Maintenance Controller Tests', () => {
       expect(response.body).toHaveProperty('ticketNumber');
       expect(response.body).toHaveProperty('status', 'reported');
       expect(response.body.description).toBe('Window in bedroom is broken');
+    });
+
+    it('refuses a property the tenant does not live in', async () => {
+      const elsewhere = await makeProperty(landlordId);
+      await request(app)
+        .post('/api/v1/tenant/maintenance')
+        .set('Authorization', `Bearer ${tenantToken}`)
+        .send({ title: 'x', description: 'x', propertyId: elsewhere._id })
+        .expect(404);
     });
 
     it('should reject request without required fields', async () => {

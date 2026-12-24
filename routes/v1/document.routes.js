@@ -1,5 +1,5 @@
 const asyncHandler = require('express-async-handler');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const { uploadSingle } = require('../../middlewares/upload.middleware');
 const documentController = require('../../controllers/document.controller');
 
@@ -8,7 +8,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/',
-    handler: [authenticate(), asyncHandler(documentController.getAllDocuments)],
+    handler: [authMiddleware, asyncHandler(documentController.getAllDocuments)],
     config: { source: 'document.routes' }
   },
 
@@ -17,7 +17,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/categories',
-    handler: [authenticate(), asyncHandler(documentController.getDocumentCategories)],
+    handler: [authMiddleware, asyncHandler(documentController.getDocumentCategories)],
     config: { source: 'document.routes' }
   },
 
@@ -25,7 +25,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:id',
-    handler: [authenticate(), asyncHandler(documentController.getDocumentById)],
+    handler: [authMiddleware, asyncHandler(documentController.getDocumentById)],
     config: { source: 'document.routes' }
   },
   
@@ -33,7 +33,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/tenant/:tenantId',
-    handler: [authenticate(), asyncHandler(documentController.getDocumentsByTenant)],
+    handler: [authMiddleware, asyncHandler(documentController.getDocumentsByTenant)],
     config: { source: 'document.routes' }
   },
   
@@ -49,7 +49,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/property/:propertyId',
-    handler: [authenticate(), asyncHandler(documentController.getDocumentsByProperty)],
+    handler: [authMiddleware, asyncHandler(documentController.getDocumentsByProperty)],
     config: { source: 'document.routes' }
   },
   
@@ -57,7 +57,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/lease/:leaseId',
-    handler: [authenticate(), asyncHandler(documentController.getDocumentsByLease)],
+    handler: [authMiddleware, asyncHandler(documentController.getDocumentsByLease)],
     config: { source: 'document.routes' }
   },
   
@@ -65,7 +65,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/upload',
-    handler: [authenticate(), ...uploadSingle('file'), asyncHandler(documentController.uploadDocument)],
+    handler: [authMiddleware, ...uploadSingle('file'), asyncHandler(documentController.uploadDocument)],
     config: { source: 'document.routes' }
   },
   
@@ -73,7 +73,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:documentId/download',
-    handler: [authenticate(), asyncHandler(documentController.downloadDocument)],
+    handler: [authMiddleware, asyncHandler(documentController.downloadDocument)],
     config: { source: 'document.routes' }
   },
   
@@ -81,7 +81,7 @@ module.exports = [
   {
     method: 'PUT',
     path: '/:documentId',
-    handler: [authenticate(), asyncHandler(documentController.updateDocument)],
+    handler: [authMiddleware, asyncHandler(documentController.updateDocument)],
     config: { source: 'document.routes' }
   },
   
@@ -89,7 +89,7 @@ module.exports = [
   {
     method: 'DELETE',
     path: '/:documentId',
-    handler: [authenticate(), asyncHandler(documentController.deleteDocument)],
+    handler: [authMiddleware, asyncHandler(documentController.deleteDocument)],
     config: { source: 'document.routes' }
   },
   
@@ -97,7 +97,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/:documentId/share',
-    handler: [authenticate(), asyncHandler(documentController.shareDocument)],
+    handler: [authMiddleware, asyncHandler(documentController.shareDocument)],
     config: { source: 'document.routes' }
   },
   
@@ -105,7 +105,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/categories',
-    handler: [authenticate(), asyncHandler(documentController.getDocumentCategories)],
+    handler: [authMiddleware, asyncHandler(documentController.getDocumentCategories)],
     config: { source: 'document.routes' }
   }
 ];

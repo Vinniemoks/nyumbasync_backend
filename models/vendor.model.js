@@ -21,6 +21,13 @@ const VendorSchema = new mongoose.Schema({
     sparse: true
   },
 
+  // Who put this vendor in the directory; they may correct or remove it until
+  // the vendor has an account of their own.
+  addedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+
   email: {
     type: String,
     lowercase: true,

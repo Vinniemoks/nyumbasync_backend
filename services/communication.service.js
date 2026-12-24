@@ -202,7 +202,7 @@ class CommunicationService {
    * Get conversation thread
    */
   async getThread(threadId, contactId) {
-    const messages = await Communication.getThread(threadId);
+    const messages = await Communication.getThread(threadId, { scope: { $or: [{ sender: contactId }, { 'participants.contact': contactId }] } });
 
     // Mark messages as read for this contact
     const unreadMessages = messages.filter(

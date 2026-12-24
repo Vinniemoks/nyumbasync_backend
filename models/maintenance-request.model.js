@@ -420,8 +420,9 @@ maintenanceRequestSchema.statics.findByProperty = function(propertyId, options =
     .sort({ requestedDate: -1 });
 };
 
-maintenanceRequestSchema.statics.findOpenRequests = function() {
+maintenanceRequestSchema.statics.findOpenRequests = function(scope = {}) {
   return this.find({
+    ...scope,
     status: { $in: ['submitted', 'acknowledged', 'scheduled', 'in_progress'] }
   })
     .populate('tenant', 'firstName lastName phone')
@@ -429,8 +430,9 @@ maintenanceRequestSchema.statics.findOpenRequests = function() {
     .sort({ priority: -1, requestedDate: 1 });
 };
 
-maintenanceRequestSchema.statics.findOverdueRequests = function() {
+maintenanceRequestSchema.statics.findOverdueRequests = function(scope = {}) {
   return this.find({
+    ...scope,
     status: { $in: ['submitted', 'acknowledged', 'scheduled', 'in_progress'] }
   })
     .populate('tenant', 'firstName lastName phone')
@@ -438,8 +440,9 @@ maintenanceRequestSchema.statics.findOverdueRequests = function() {
     .then(requests => requests.filter(req => req.isOverdue));
 };
 
-maintenanceRequestSchema.statics.findEmergencyRequests = function() {
+maintenanceRequestSchema.statics.findEmergencyRequests = function(scope = {}) {
   return this.find({
+    ...scope,
     priority: 'emergency',
     status: { $nin: ['completed', 'closed', 'cancelled'] }
   })

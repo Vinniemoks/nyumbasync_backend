@@ -692,6 +692,16 @@ exports.verifyIp = async (req, res) => {
   }
 };
 
+// The role-specific answers on the sign-up form, as text only.
+const signupDetails = (body) => {
+  const text = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined);
+  const roleDetails = {};
+  for (const field of ['agencyName', 'licenseNumber', 'specialization', 'companyName', 'businessRegistrationNumber']) {
+    if (text(body[field])) roleDetails[field] = text(body[field]);
+  }
+  return { occupation: text(body.occupation), ...(Object.keys(roleDetails).length ? { roleDetails } : {}) };
+};
+
 // Signup with email and password
 exports.signup = async (req, res) => {
   try {
@@ -765,10 +775,19 @@ exports.signup = async (req, res) => {
       role: safeRole,
       roles: safeRoles,
       mpesaVerified: false,
+      ...signupDetails(req.body),
     });
 
     // Persist the account — without this the signup silently created nothing.
     await user.save();
+
+    // A vendor needs a profile before anyone can find them or send them work.
+    if (safeRoles.includes('vendor')) {
+      const vendorProfile = require('../services/vendor-profile.service');
+      const services = (vendorProfile.parseServices(req.body.services) || []).filter((s) => vendorProfile.SERVICES.includes(s));
+      await vendorProfile.saveVendorServices(user, services, user.roleDetails?.companyName)
+        .catch((err) => logger.error('Vendor profile was not created at sign-up:', err));
+    }
 
     // Send the email-confirmation link + code. Best-effort: signup must not
     // fail because the email provider is down/unconfigured.

@@ -285,7 +285,17 @@ const UserSchema = new mongoose.Schema({
     select: false
   },
   // When the last activation email went out (resend cool-down).
-  activationSentAt: Date
+  activationSentAt: Date,
+
+  // What people told us about their work when they signed up.
+  occupation: { type: String, trim: true, maxlength: 100 },
+  roleDetails: {
+    agencyName: { type: String, trim: true, maxlength: 120 },
+    licenseNumber: { type: String, trim: true, maxlength: 60 },
+    specialization: { type: String, trim: true, maxlength: 120 },
+    companyName: { type: String, trim: true, maxlength: 120 },
+    businessRegistrationNumber: { type: String, trim: true, maxlength: 60 }
+  }
 }, {
   timestamps: {
     createdAt: 'joinedAt',

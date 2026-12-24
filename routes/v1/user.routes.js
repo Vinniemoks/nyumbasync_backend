@@ -2,7 +2,7 @@ const asyncHandler = require('express-async-handler');
 const { param, body, validationResult } = require('express-validator');
 const smsService = require('../../services/sms.service');
 const userController = require('../../controllers/user.controller');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const { validateUpdateUser } = require('../../middlewares/validation');
 const User = require('../../models/user.model');
 
@@ -21,7 +21,7 @@ module.exports = [
     method: 'GET',
     path: '/profile',
     handler: [
-      authenticate,
+      authMiddleware,
       asyncHandler(userController.getUserProfile)
     ],
     config: { source: 'user.routes' }
@@ -30,7 +30,7 @@ module.exports = [
     method: 'PUT',
     path: '/profile',
     handler: [
-      authenticate,
+      authMiddleware,
       validateUpdateUser,
       asyncHandler(userController.updateProfile)
     ],
@@ -40,7 +40,7 @@ module.exports = [
     method: 'PUT',
     path: '/profile/complete',
     handler: [
-      authenticate,
+      authMiddleware,
       [
         body('name').isString().trim().notEmpty().withMessage('Name is required'),
         body('idNumber').isString().trim().notEmpty().withMessage('ID number is required'),
@@ -57,7 +57,7 @@ module.exports = [
     method: 'POST',
     path: '/verify-phone',
     handler: [
-      authenticate,
+      authMiddleware,
       [
         body('phone').isString().matches(/^\+254\d{9}$/).withMessage('Invalid phone format')
       ],
@@ -70,7 +70,7 @@ module.exports = [
     method: 'POST',
     path: '/confirm-verification',
     handler: [
-      authenticate,
+      authMiddleware,
       [
         body('code').isString().matches(/^\d{6}$/).withMessage('Invalid verification code')
       ],

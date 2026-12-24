@@ -1,5 +1,5 @@
 const asyncHandler = require('express-async-handler');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const { uploadSingle } = require('../../middlewares/upload.middleware');
 const leaseController = require('../../controllers/lease.controller');
 
@@ -8,7 +8,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/',
-    handler: [authenticate(), asyncHandler(leaseController.getAllLeases)],
+    handler: [authMiddleware, asyncHandler(leaseController.getAllLeases)],
     config: { source: 'lease.routes' }
   },
 
@@ -17,7 +17,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/landlord',
-    handler: [authenticate(), asyncHandler(leaseController.getMyLeases)],
+    handler: [authMiddleware, asyncHandler(leaseController.getMyLeases)],
     config: { source: 'lease.routes' }
   },
   {
@@ -31,7 +31,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:id',
-    handler: [authenticate(), asyncHandler(leaseController.getLeaseById)],
+    handler: [authMiddleware, asyncHandler(leaseController.getLeaseById)],
     config: { source: 'lease.routes' }
   },
   
@@ -71,7 +71,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/tenant/:tenantId',
-    handler: [authenticate(), asyncHandler(leaseController.getLeasesByTenant)],
+    handler: [authMiddleware, asyncHandler(leaseController.getLeasesByTenant)],
     config: { source: 'lease.routes' }
   },
   
@@ -79,7 +79,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/property/:propertyId',
-    handler: [authenticate(), asyncHandler(leaseController.getLeasesByProperty)],
+    handler: [authMiddleware, asyncHandler(leaseController.getLeasesByProperty)],
     config: { source: 'lease.routes' }
   },
   
@@ -87,7 +87,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/:leaseId/sign',
-    handler: [authenticate(), asyncHandler(leaseController.signLease)],
+    handler: [authMiddleware, asyncHandler(leaseController.signLease)],
     config: { source: 'lease.routes' }
   },
   
@@ -111,7 +111,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:leaseId/documents',
-    handler: [authenticate(), asyncHandler(leaseController.getLeaseDocuments)],
+    handler: [authMiddleware, asyncHandler(leaseController.getLeaseDocuments)],
     config: { source: 'lease.routes' }
   },
   
@@ -127,7 +127,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:leaseId/documents/:documentId',
-    handler: [authenticate(), asyncHandler(leaseController.getLeaseDocument)],
+    handler: [authMiddleware, asyncHandler(leaseController.getLeaseDocument)],
     config: { source: 'lease.routes' }
   },
   
@@ -135,7 +135,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:leaseId/documents/:documentId/download',
-    handler: [authenticate(), asyncHandler(leaseController.downloadLeaseDocument)],
+    handler: [authMiddleware, asyncHandler(leaseController.downloadLeaseDocument)],
     config: { source: 'lease.routes' }
   },
   

@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const landlordController = require('../../controllers/landlord.controller');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 
 // All landlord routes require authentication
-router.use(authenticate());
+router.use(authMiddleware);
 
 // === AUTHENTICATION & ONBOARDING ===
 router.post('/accounts', landlordController.createLandlordAccount);

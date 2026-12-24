@@ -2,6 +2,9 @@ const Invoice = require('../models/invoice.model');
 const invoiceService = require('../services/invoice.service');
 const reminderService = require('../services/reminder.service');
 const logger = require('../utils/logger');
+const { byProperty, propertyIdsFor } = require('../utils/scope');
+
+const STAFF = ['landlord', 'agent', 'manager', 'admin', 'super_admin'];
 
 // Pull the caller's role from the authenticated user (supports both the
 // single `role` field and the legacy `roles` array, like auth.middleware).
@@ -11,14 +14,14 @@ const roleOf = (user) => (Array.isArray(user.roles) ? user.roles : [user.role].f
 exports.listInvoices = async (req, res) => {
   try {
     const roles = roleOf(req.user);
-    const query = roles.includes('landlord')
-      ? { landlord: req.user.id }
-      : { tenant: req.user.id };
+    const asTenant = req.query.as === 'tenant' || !roles.some((r) => STAFF.includes(r));
+    const query = asTenant ? { tenant: req.user.id } : await byProperty(req.user);
 
     if (req.query.status) query.status = req.query.status;
 
     const invoices = await Invoice.find(query)
       .populate('property', 'title address')
+      .populate(asTenant ? [] : { path: 'tenant', select: 'firstName lastName phone' })
       .sort({ createdAt: -1 });
 
     res.status(200).json(invoices);
@@ -37,7 +40,7 @@ exports.getInvoice = async (req, res) => {
       .populate('landlord', 'firstName lastName email');
 
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (!canAccess(req.user, invoice)) {
+    if (!(await canAccess(req.user, invoice))) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -53,7 +56,7 @@ exports.downloadInvoicePdf = async (req, res) => {
   try {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (!canAccess(req.user, invoice)) {
+    if (!(await canAccess(req.user, invoice))) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -182,7 +185,9 @@ exports.remindInvoice = async (req, res) => {
 const refId = (ref) => String(ref?._id || ref || '');
 
 // A tenant may read their own invoices; a landlord, invoices they issued.
-function canAccess(user, invoice) {
+async function canAccess(user, invoice) {
   const id = String(user.id);
-  return refId(invoice.tenant) === id || refId(invoice.landlord) === id;
+  if (refId(invoice.tenant) === id || refId(invoice.landlord) === id) return true;
+  if (!roleOf(user).some((r) => STAFF.includes(r))) return false;
+  return (await propertyIdsFor(user)).some((p) => String(p) === refId(invoice.property));
 }

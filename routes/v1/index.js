@@ -89,6 +89,7 @@ router.use('/reports', asRouter(reportsRoutes, 'reports.routes'));
 // Contract-gap routes: fills endpoints the clients call that no dedicated
 // module provides (/tenant extras, /tenants, /rent-payments, /reports
 // aliases, admin emergency broadcast). Mounted last so specific routers win.
+router.use('/', require('./staff.routes'));
 router.use('/', require('./compat.routes'));
 
 // Error handling middleware

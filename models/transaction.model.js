@@ -445,10 +445,12 @@ transactionSchema.statics.getRevenueStats = async function(startDate, endDate) {
   return this.aggregate(pipeline);
 };
 
-transactionSchema.statics.getPipelineStats = async function() {
+transactionSchema.statics.getPipelineStats = async function(scope = {}) {
+  const ids = await this.find(scope).distinct('_id');
   return this.aggregate([
     {
       $match: {
+        _id: { $in: ids },
         'pipeline.stage': { $nin: ['closed', 'lost'] }
       }
     },

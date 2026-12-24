@@ -1,5 +1,5 @@
 const asyncHandler = require('express-async-handler');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authMiddleware } = require('../../middlewares/auth.middleware');
 const messageController = require('../../controllers/message.controller');
 
 module.exports = [
@@ -7,7 +7,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/conversations/:userId',
-    handler: [authenticate(), asyncHandler(messageController.getUserConversations)],
+    handler: [authMiddleware, asyncHandler(messageController.getUserConversations)],
     config: { source: 'message.routes' }
   },
   
@@ -15,7 +15,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/conversations/details/:conversationId',
-    handler: [authenticate(), asyncHandler(messageController.getConversationDetails)],
+    handler: [authMiddleware, asyncHandler(messageController.getConversationDetails)],
     config: { source: 'message.routes' }
   },
   
@@ -23,7 +23,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:conversationId',
-    handler: [authenticate(), asyncHandler(messageController.getConversationMessages)],
+    handler: [authMiddleware, asyncHandler(messageController.getConversationMessages)],
     config: { source: 'message.routes' }
   },
   
@@ -31,7 +31,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/send',
-    handler: [authenticate(), asyncHandler(messageController.sendMessage)],
+    handler: [authMiddleware, asyncHandler(messageController.sendMessage)],
     config: { source: 'message.routes' }
   },
   
@@ -39,7 +39,7 @@ module.exports = [
   {
     method: 'PUT',
     path: '/:conversationId/read',
-    handler: [authenticate(), asyncHandler(messageController.markMessagesAsRead)],
+    handler: [authMiddleware, asyncHandler(messageController.markMessagesAsRead)],
     config: { source: 'message.routes' }
   },
   
@@ -47,7 +47,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/unread-count/:userId',
-    handler: [authenticate(), asyncHandler(messageController.getUnreadCount)],
+    handler: [authMiddleware, asyncHandler(messageController.getUnreadCount)],
     config: { source: 'message.routes' }
   },
   
@@ -55,7 +55,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/conversations',
-    handler: [authenticate(), asyncHandler(messageController.createConversation)],
+    handler: [authMiddleware, asyncHandler(messageController.createConversation)],
     config: { source: 'message.routes' }
   },
   
@@ -63,7 +63,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/attachments',
-    handler: [authenticate(), asyncHandler(messageController.uploadAttachment)],
+    handler: [authMiddleware, asyncHandler(messageController.uploadAttachment)],
     config: { source: 'message.routes' }
   },
   
@@ -71,7 +71,7 @@ module.exports = [
   {
     method: 'DELETE',
     path: '/:messageId',
-    handler: [authenticate(), asyncHandler(messageController.deleteMessage)],
+    handler: [authMiddleware, asyncHandler(messageController.deleteMessage)],
     config: { source: 'message.routes' }
   },
   
@@ -79,7 +79,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:conversationId/search',
-    handler: [authenticate(), asyncHandler(messageController.searchMessages)],
+    handler: [authMiddleware, asyncHandler(messageController.searchMessages)],
     config: { source: 'message.routes' }
   }
 ];

@@ -701,7 +701,7 @@ exports.getPublicPropertyById = async (req, res) => {
   try {
     const property = await Property.findOne({
       _id: req.params.id,
-      'listing.isListed': true,
+      'listing.isListed': { $ne: false },
       status: 'available',
       isAvailable: true
     }).populate('landlord', 'firstName lastName');
@@ -745,7 +745,7 @@ exports.expressInterest = async (req, res) => {
       });
     }
 
-    if (!property.listing?.isListed || property.status !== 'available') {
+    if (property.listing?.isListed === false || property.status !== 'available') {
       return res.status(400).json({
         success: false,
         error: 'This property is not available for interest'

@@ -1,13 +1,22 @@
 const Message = require('../models/message.model');
 const escapeRegex = require('../utils/escape-regex');
 const Conversation = require('../models/conversation.model');
+const { notifyUser } = require('../services/notify.service');
 const logger = require('../utils/logger');
 const { sendToConversation, sendToUser } = require('../websocket/server');
+
+// Only the people in a conversation may read or add to it.
+const memberOf = (conversationId, userId) => Conversation.exists({ _id: conversationId, participants: userId }).catch(() => null);
+const ringOthers = (conversation, sender, text) => Promise.all(conversation.participants
+  .filter((p) => String(p._id || p) !== String(sender._id))
+  .map((p) => notifyUser(p, { type: 'message_received', category: 'communication', title: `Message from ${sender.firstName} ${sender.lastName || ''}`.trim(), message: String(text).slice(0, 140), actionUrl: `/messages/${conversation._id}` })));
+const notMember = (res) => res.status(404).json({ error: 'Conversation not found' });
 
 // Get user conversations
 exports.getUserConversations = async (req, res) => {
   try {
-    const { userId } = req.params;
+    // The id in the address is kept for the apps; people only ever get their own.
+    const userId = req.user.id;
     
     const conversations = await Conversation.getUserConversations(userId);
     
@@ -36,6 +45,7 @@ exports.getUserConversations = async (req, res) => {
 exports.getConversationDetails = async (req, res) => {
   try {
     const { conversationId } = req.params;
+    if (!(await memberOf(conversationId, req.user.id))) return notMember(res);
     const conversation = await Conversation.findById(conversationId)
       .populate('participants', 'firstName lastName email phone role')
       .populate('lastMessageBy', 'firstName lastName');
@@ -58,6 +68,7 @@ exports.getConversationMessages = async (req, res) => {
     const { page = 1, limit = 50 } = req.query;
     const userId = req.user.id;
     
+    if (!(await memberOf(conversationId, userId))) return notMember(res);
     const skip = (page - 1) * limit;
     
     const messages = await Message.find({
@@ -105,6 +116,9 @@ exports.sendMessage = async (req, res) => {
       return res.status(400).json({ error: 'Conversation ID or recipient ID required' });
     }
     
+    if (!String(message || '').trim()) return res.status(400).json({ error: 'Write a message first' });
+    if (!(await memberOf(conversationId, senderId))) return notMember(res);
+
     // Create message
     const newMessage = await Message.create({
       conversation: conversationId,
@@ -116,6 +130,7 @@ exports.sendMessage = async (req, res) => {
     // Update conversation
     const conversation = await Conversation.findById(conversationId);
     await conversation.updateLastMessage(message, senderId);
+    await ringOthers(conversation, req.user, message);
     
     // Populate sender info
     await newMessage.populate('sender', 'firstName lastName email');
@@ -150,7 +165,8 @@ exports.sendMessage = async (req, res) => {
 exports.markMessagesAsRead = async (req, res) => {
   try {
     const { conversationId } = req.params;
-    const userId = req.body.userId || req.user.id;
+    const userId = req.user.id;
+    if (!(await memberOf(conversationId, userId))) return notMember(res);
 
     await Message.updateMany(
       {
@@ -172,7 +188,7 @@ exports.markMessagesAsRead = async (req, res) => {
 // Get unread count
 exports.getUnreadCount = async (req, res) => {
   try {
-    const userId = req.params.userId || req.user.id;
+    const userId = req.user.id;
 
     // Get all conversations this user is part of
     const conversations = await Conversation.find({ participants: userId });
@@ -277,6 +293,7 @@ exports.searchMessages = async (req, res) => {
     const { conversationId } = req.params;
     const { q } = req.query;
 
+    if (!(await memberOf(conversationId, req.user.id))) return notMember(res);
     if (!q || q.trim().length < 2) {
       return res.json([]);
     }
@@ -357,6 +374,7 @@ exports.sendTenantMessage = async (req, res) => {
     });
 
     await conversation.updateLastMessage(message, senderId);
+    await ringOthers(conversation, req.user, message);
     await newMessage.populate('sender', 'firstName lastName email');
 
     // Real-time WebSocket broadcast to recipient
@@ -392,7 +410,7 @@ exports.markMessageAsRead = async (req, res) => {
     const userId = req.user.id;
 
     const message = await Message.findById(id);
-    if (!message) {
+    if (!message || !(await memberOf(message.conversation, userId))) {
       return res.status(404).json({ error: 'Message not found' });
     }
 

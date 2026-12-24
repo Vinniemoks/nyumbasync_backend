@@ -31,7 +31,8 @@ const propertyInterestSchema = new Schema({
     enum: ['pending', 'contacted', 'viewing_scheduled', 'approved', 'rejected'],
     default: 'pending',
     index: true
-  }
+  },
+  answer: { type: String, maxlength: 1000 }
 }, {
   timestamps: true
 });

@@ -4,6 +4,7 @@
 //  - tenants: their own home, without other tenants' details
 //  - everyone else: listed, available properties, public fields only
 const Lease = require('../models/lease.model');
+const Tenant = require('../models/tenant.model');
 
 const SEE_ALL = ['manager', 'admin', 'super_admin'];
 const PARTIES = ['landlord', 'agent', 'manager'];
@@ -25,7 +26,8 @@ const isTenantOf = async (user, property) => {
   if (!user) return false;
   if (same(property.currentTenant?.tenantId, user)) return true;
   if ((property.houses || []).some((h) => same(h.tenant, user))) return true;
-  return !!(await Lease.exists({ property: property._id, tenant: user._id, status: 'active' }));
+  if (await Lease.exists({ property: property._id, tenant: user._id, status: 'active' })) return true;
+  return !!(await Tenant.exists({ property: property._id, user: user._id, status: { $in: ['active', 'pending'] } }));
 };
 
 // An allowlist, so a field added to the model stays private until listed here.

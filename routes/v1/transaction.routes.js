@@ -1,7 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const { param, body, validationResult } = require('express-validator');
 const transactionController = require('../../controllers/transaction.controller');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const { validateMpesaPayment } = require('../../middlewares/validation');
 
 const validateTransactionId = [
@@ -41,7 +41,7 @@ module.exports = [
     method: 'GET',
     path: '/history',
     handler: [
-      authenticate,
+      authMiddleware,
       asyncHandler(transactionController.getTransactionHistory)
     ],
     config: { source: 'transaction.routes' }
@@ -79,7 +79,7 @@ module.exports = [
     method: 'GET',
     path: '/:transactionId',
     handler: [
-      authenticate,
+      authMiddleware,
       validateTransactionId,
       validate,
       asyncHandler(transactionController.getTransactionDetails)
@@ -90,7 +90,7 @@ module.exports = [
     method: 'POST',
     path: '/:transactionId/resend-receipt',
     handler: [
-      authenticate,
+      authMiddleware,
       validateTransactionId,
       validate,
       asyncHandler(transactionController.resendTransactionReceipt)

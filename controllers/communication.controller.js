@@ -235,9 +235,14 @@ exports.getPropertyCommunications = async (req, res) => {
   try {
     const { propertyId } = req.params;
     const { limit } = req.query;
+    const contactId = req.user?._id || req.tenantContact?._id;
+    const { canViewProperty } = require('../utils/property-access');
+    const property = await require('../models/property.model').findById(propertyId).select('landlord agent manager');
+    const all = !!property && canViewProperty(req.user, property);
 
     const messages = await communicationService.getPropertyCommunications(propertyId, {
-      limit: parseInt(limit) || 100
+      limit: parseInt(limit) || 100,
+      scope: all ? {} : { $or: [{ sender: contactId }, { 'participants.contact': contactId }] }
     });
 
     res.json({

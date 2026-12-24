@@ -1,7 +1,12 @@
 const MoveOutRequest = require('../models/move-out-request.model');
+const Lease = require('../models/lease.model');
+const Property = require('../models/property.model');
+const { notifyStaff } = require('../services/notify.service');
 const logger = require('../utils/logger');
 const emailService = require('../services/email.service');
 const smsService = require('../services/sms.service');
+
+const OPEN = ['pending', 'approved', 'inspection_scheduled', 'inspection_completed'];
 
 // Submit move-out request
 exports.submitMoveOutRequest = async (req, res) => {
@@ -12,6 +17,12 @@ exports.submitMoveOutRequest = async (req, res) => {
     // propertyId, leaseId, moveOutDate and reason are required by the model.
     if (!propertyId || !leaseId || !moveOutDate || !reason) {
       return res.status(400).json({ error: 'propertyId, leaseId, moveOutDate and reason are required' });
+    }
+
+    const lease = await Lease.findOne({ _id: leaseId, tenant: userId, property: propertyId });
+    if (!lease) return res.status(404).json({ error: 'That lease was not found on your account' });
+    if (await MoveOutRequest.exists({ tenant: userId, status: { $in: OPEN } })) {
+      return res.status(409).json({ error: 'You already have a move-out request open' });
     }
 
     const moveOutRequest = await MoveOutRequest.create({
@@ -32,6 +43,11 @@ exports.submitMoveOutRequest = async (req, res) => {
     await moveOutRequest.populate('tenant', 'firstName lastName email phone');
     await moveOutRequest.populate('property', 'address unitNumber');
     
+    await notifyStaff(await Property.findById(propertyId), {
+      type: 'tenant_move_out_notice', category: 'lease', title: `${moveOutRequest.tenant?.firstName || 'A tenant'} wants to move out`,
+      message: `${lease.unit ? `House ${lease.unit}, ` : ''}on ${new Date(moveOutDate).toDateString()}. ${reason}`
+    });
+
     // Send notification to tenant
     try {
       await smsService.sendMoveOutConfirmationSMS(moveOutRequest.tenant, moveOutRequest);
@@ -110,7 +126,14 @@ exports.cancelMoveOutRequest = async (req, res) => {
     const { requestId } = req.params;
     const userId = req.user.id;
     
-    // TODO: Implement move-out request cancellation
+    const request = await MoveOutRequest.findOne({ _id: requestId, tenant: userId });
+    if (!request) return res.status(404).json({ error: 'Move-out request not found' });
+    if (!OPEN.includes(request.status)) return res.status(409).json({ error: 'This move-out can no longer be cancelled' });
+    await request.cancel('Cancelled by the tenant', userId);
+    await notifyStaff(await Property.findById(request.property), {
+      type: 'tenant_move_out_notice', category: 'lease', title: `${req.user.firstName} is staying after all`, message: `Move-out ${request.referenceNumber} was cancelled.`
+    });
+
     res.json({
       success: true,
       message: 'Move-out request cancelled'

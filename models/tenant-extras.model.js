@@ -79,6 +79,7 @@ const emergencyReportSchema = new mongoose.Schema(
     description: String,
     location: String,
     status: { type: String, enum: ['reported', 'responding', 'resolved'], default: 'reported' },
+    answer: String,
   },
   { timestamps: true }
 );
@@ -90,6 +91,7 @@ const leaseRenewalRequestSchema = new mongoose.Schema(
     requestedTermMonths: { type: Number, default: 12 },
     notes: String,
     status: { type: String, enum: ['pending', 'approved', 'declined'], default: 'pending' },
+    answer: String,
   },
   { timestamps: true }
 );

@@ -5,11 +5,11 @@
 const express = require('express');
 const router = express.Router();
 const communicationController = require('../controllers/communication.controller');
-const { optionalTenantAuth } = require('../middlewares/tenant-portal-auth.middleware');
+const { portalOrUser } = require('../middlewares/portal-or-user.middleware');
 const { authenticate } = require('../middlewares/auth.middleware');
 
-// Apply optional auth to allow both landlord and tenant access
-router.use(optionalTenantAuth);
+// Signed in one way or the other, to allow both landlord and tenant access
+router.use(portalOrUser);
 
 // Special routes
 router.get('/unread-count', communicationController.getUnreadCount);

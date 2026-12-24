@@ -122,8 +122,7 @@ const detectSuspiciousActivity = (req, res, next) => {
         if (threat) {
           logger.warn(`Suspicious ${threat} detected in query parameter: ${key}`, {
             ip: req.ip,
-            url: req.url,
-            value: value.substring(0, 100)
+            url: req.path // never the value: it can be a password or a token
           });
         }
       }
@@ -141,8 +140,7 @@ const detectSuspiciousActivity = (req, res, next) => {
           if (threat) {
             logger.warn(`Suspicious ${threat} detected in body: ${currentPath}`, {
               ip: req.ip,
-              url: req.url,
-              value: value.substring(0, 100)
+              url: req.path
             });
           }
         } else if (typeof value === 'object' && value !== null) {

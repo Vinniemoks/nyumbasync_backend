@@ -882,8 +882,11 @@ contactSchema.statics.searchContacts = function(searchTerm) {
   }).limit(20);
 };
 
-contactSchema.statics.getContactStats = async function() {
+contactSchema.statics.getContactStats = async function(scope = {}) {
+  // Aggregations do not cast ids, so let find() resolve the scope first.
+  const ids = await this.find(scope).distinct('_id');
   return this.aggregate([
+    { $match: { _id: { $in: ids } } },
     {
       $group: {
         _id: '$primaryRole',

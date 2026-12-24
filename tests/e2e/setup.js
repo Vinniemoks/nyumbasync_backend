@@ -62,6 +62,7 @@ global.e2eUtils = {
 
   // Simulate maintenance request to resolution
   maintenanceResolutionFlow: async (app, request, tenantToken, propertyId) => {
+    await require('../helpers/factories').moveIn(tenantToken, propertyId);
     // Submit request
     const maintenance = await request(app)
       .post('/api/v1/tenant/maintenance')

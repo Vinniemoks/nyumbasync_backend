@@ -1,5 +1,5 @@
 const asyncHandler = require('express-async-handler');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const vendorController = require('../../controllers/vendor.controller');
 
 module.exports = [
@@ -7,7 +7,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/',
-    handler: [authenticate(), asyncHandler(vendorController.getAllVendors)],
+    handler: [authMiddleware, asyncHandler(vendorController.getAllVendors)],
     config: { source: 'vendor.routes' }
   },
   
@@ -15,7 +15,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:id',
-    handler: [authenticate(), asyncHandler(vendorController.getVendorById)],
+    handler: [authMiddleware, asyncHandler(vendorController.getVendorById)],
     config: { source: 'vendor.routes' }
   },
   

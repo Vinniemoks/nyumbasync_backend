@@ -86,7 +86,8 @@ describe('Integration: Complete User Journey', () => {
 
       expect(Array.isArray(propertiesResponse.body.properties)).toBe(true);
 
-      // Step 5: Tenant submits maintenance request
+      // Step 5: Tenant moves in and submits a maintenance request
+      await require('../helpers/factories').moveIn(tenantToken, property._id);
       const maintenanceResponse = await request(app)
         .post('/api/v1/tenant/maintenance')
         .set('Authorization', `Bearer ${tenantToken}`)
@@ -231,6 +232,7 @@ describe('Integration: Complete User Journey', () => {
         phone: '254712345681',
         role: 'tenant'
       });
+      await require('../helpers/factories').moveIn(tenant.token, propertyId);
 
       await request(app)
         .post('/api/v1/tenant/maintenance')

@@ -1,5 +1,5 @@
 const asyncHandler = require('express-async-handler');
-const { authenticate } = require('../../middlewares/auth.middleware');
+const { authenticate, authMiddleware } = require('../../middlewares/auth.middleware');
 const notificationController = require('../../controllers/notification.controller');
 
 module.exports = [
@@ -7,7 +7,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/',
-    handler: [authenticate(), asyncHandler(notificationController.getNotifications)],
+    handler: [authMiddleware, asyncHandler(notificationController.getNotifications)],
     config: { source: 'notification.routes' }
   },
   
@@ -15,7 +15,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/:id',
-    handler: [authenticate(), asyncHandler(notificationController.getNotificationById)],
+    handler: [authMiddleware, asyncHandler(notificationController.getNotificationById)],
     config: { source: 'notification.routes' }
   },
   
@@ -23,7 +23,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/user/:userId',
-    handler: [authenticate(), asyncHandler(notificationController.getUserNotifications)],
+    handler: [authMiddleware, asyncHandler(notificationController.getUserNotifications)],
     config: { source: 'notification.routes' }
   },
   
@@ -31,7 +31,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/user/:userId/unread-count',
-    handler: [authenticate(), asyncHandler(notificationController.getUnreadCount)],
+    handler: [authMiddleware, asyncHandler(notificationController.getUnreadCount)],
     config: { source: 'notification.routes' }
   },
   
@@ -39,7 +39,7 @@ module.exports = [
   {
     method: 'PUT',
     path: '/:notificationId/read',
-    handler: [authenticate(), asyncHandler(notificationController.markAsRead)],
+    handler: [authMiddleware, asyncHandler(notificationController.markAsRead)],
     config: { source: 'notification.routes' }
   },
   
@@ -47,7 +47,7 @@ module.exports = [
   {
     method: 'PUT',
     path: '/user/:userId/read-all',
-    handler: [authenticate(), asyncHandler(notificationController.markAllAsRead)],
+    handler: [authMiddleware, asyncHandler(notificationController.markAllAsRead)],
     config: { source: 'notification.routes' }
   },
   
@@ -55,7 +55,7 @@ module.exports = [
   {
     method: 'DELETE',
     path: '/:notificationId',
-    handler: [authenticate(), asyncHandler(notificationController.deleteNotification)],
+    handler: [authMiddleware, asyncHandler(notificationController.deleteNotification)],
     config: { source: 'notification.routes' }
   },
   
@@ -63,7 +63,7 @@ module.exports = [
   {
     method: 'DELETE',
     path: '/user/:userId/all',
-    handler: [authenticate(), asyncHandler(notificationController.deleteAllNotifications)],
+    handler: [authMiddleware, asyncHandler(notificationController.deleteAllNotifications)],
     config: { source: 'notification.routes' }
   },
   
@@ -71,7 +71,7 @@ module.exports = [
   {
     method: 'GET',
     path: '/user/:userId/preferences',
-    handler: [authenticate(), asyncHandler(notificationController.getPreferences)],
+    handler: [authMiddleware, asyncHandler(notificationController.getPreferences)],
     config: { source: 'notification.routes' }
   },
   
@@ -79,7 +79,7 @@ module.exports = [
   {
     method: 'PUT',
     path: '/user/:userId/preferences',
-    handler: [authenticate(), asyncHandler(notificationController.updatePreferences)],
+    handler: [authMiddleware, asyncHandler(notificationController.updatePreferences)],
     config: { source: 'notification.routes' }
   },
   
@@ -87,7 +87,7 @@ module.exports = [
   {
     method: 'POST',
     path: '/push-token',
-    handler: [authenticate(), asyncHandler(notificationController.registerPushToken)],
+    handler: [authMiddleware, asyncHandler(notificationController.registerPushToken)],
     config: { source: 'notification.routes' }
   },
   

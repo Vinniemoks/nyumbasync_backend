@@ -55,4 +55,12 @@ const makeLease = async (tenantId, propertyId, landlordId, overrides = {}) => {
   });
 };
 
-module.exports = { makeUser, makeProperty, makeLease, generateToken };
+// Gives the holder of this token a unit in the property, as a signed lease would.
+const moveIn = async (token, propertyId) => {
+  const { userId } = require('jsonwebtoken').decode(token);
+  const property = await Property.findById(propertyId);
+  return makeLease(userId, propertyId, property.landlord);
+};
+
+module.exports = {
+  moveIn, makeUser, makeProperty, makeLease, generateToken };

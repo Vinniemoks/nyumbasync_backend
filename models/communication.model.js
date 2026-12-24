@@ -176,7 +176,7 @@ communicationSchema.statics.createThread = async function(data) {
 };
 
 communicationSchema.statics.getThread = function(threadId, options = {}) {
-  const query = { threadId };
+  const query = { threadId, ...(options.scope || {}) };
   
   return this.find(query)
     .populate('sender', 'firstName lastName email')
@@ -212,7 +212,7 @@ communicationSchema.statics.getUnreadCount = function(contactId) {
 };
 
 communicationSchema.statics.getByProperty = function(propertyId, options = {}) {
-  return this.find({ property: propertyId })
+  return this.find({ property: propertyId, ...(options.scope || {}) })
     .populate('sender', 'firstName lastName email')
     .populate('participants.contact', 'firstName lastName email')
     .sort({ createdAt: -1 })

@@ -29,7 +29,7 @@ exports.getAllContacts = async (req, res) => {
       sortOrder = 'desc'
     } = req.query;
 
-    const query = {};
+    const query = { ...req.scope };
 
     // Apply filters
     if (role) query.primaryRole = role;
@@ -115,7 +115,7 @@ exports.getContactById = async (req, res) => {
  */
 exports.createContact = async (req, res) => {
   try {
-    const contact = await Contact.create(sanitizeBody(req.body, CONTACT_PROTECTED));
+    const contact = await Contact.create({ assignedTo: req.user._id, ...sanitizeBody(req.body, CONTACT_PROTECTED) });
 
     res.status(201).json({
       success: true,
@@ -391,7 +391,7 @@ exports.scheduleFollowUp = async (req, res) => {
  */
 exports.getHotLeads = async (req, res) => {
   try {
-    const hotLeads = await Contact.findHotLeads();
+    const hotLeads = await Contact.findHotLeads().find(req.scope);
 
     res.json({
       success: true,
@@ -414,7 +414,7 @@ exports.getHotLeads = async (req, res) => {
 exports.getOverdueFollowUps = async (req, res) => {
   try {
     const { assignedTo } = req.query;
-    const overdueContacts = await Contact.findOverdueFollowUps(assignedTo);
+    const overdueContacts = await Contact.findOverdueFollowUps(assignedTo).find(req.scope);
 
     res.json({
       success: true,
@@ -436,7 +436,7 @@ exports.getOverdueFollowUps = async (req, res) => {
  */
 exports.getContactsByTag = async (req, res) => {
   try {
-    const contacts = await Contact.findByTag(req.params.tag);
+    const contacts = await Contact.findByTag(req.params.tag).find(req.scope);
 
     res.json({
       success: true,
@@ -467,7 +467,7 @@ exports.searchContacts = async (req, res) => {
       });
     }
 
-    const contacts = await Contact.searchContacts(q);
+    const contacts = await Contact.searchContacts(escapeRegex(q)).find(req.scope);
 
     res.json({
       success: true,
@@ -489,7 +489,7 @@ exports.searchContacts = async (req, res) => {
  */
 exports.getContactStats = async (req, res) => {
   try {
-    const stats = await Contact.getContactStats();
+    const stats = await Contact.getContactStats(req.scope);
 
     res.json({
       success: true,
@@ -520,7 +520,7 @@ exports.getTenantPortalUsers = async (req, res) => {
       filters.profileCompleted = profileCompleted === 'true';
     }
 
-    const users = await Contact.findTenantPortalUsers(filters);
+    const users = await Contact.findTenantPortalUsers(filters).find(req.scope);
 
     res.json({
       success: true,
