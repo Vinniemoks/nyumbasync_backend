@@ -27,7 +27,18 @@ const logAdminActivity = (actorId, action, meta = {}) => {
   });
 };
 
+// Called from response 'finish' listeners, where a throw would stop the server.
+const logActivity = (activity = {}) => {
+  logger.info({ event: 'ACTIVITY', ...activity });
+};
+
+const logUserActivity = (userId, action, meta = {}) => {
+  logger.info({ event: 'USER_ACTIVITY', userId: userId ? String(userId) : null, action, meta });
+};
+
 // Export logger as default and also export helpers
 module.exports = logger;
 module.exports.logTransaction = logTransaction;
 module.exports.logAdminActivity = logAdminActivity;
+module.exports.logActivity = logActivity;
+module.exports.logUserActivity = logUserActivity;
