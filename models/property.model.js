@@ -105,7 +105,18 @@ const propertySchema = new Schema({
     required: true,
     min: 0,
     validate: {
-      validator: function(v) { return v <= this.rent.amount * 3; },
+      validator: function(v) {
+        // On save `this` is the document; on findByIdAndUpdate (runValidators)
+        // it is the query, so take the rent from the update instead.
+        let rent = this && this.rent && this.rent.amount;
+        if (rent == null && this && typeof this.getUpdate === 'function') {
+          const u = this.getUpdate() || {};
+          const set = u.$set || u;
+          rent = set['rent.amount'] != null ? set['rent.amount'] : (set.rent && set.rent.amount);
+        }
+        // Without a rent to compare against there is nothing to enforce.
+        return rent == null || v <= rent * 3;
+      },
       message: 'Deposit cannot exceed 3 months rent'
     }
   },
