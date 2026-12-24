@@ -537,7 +537,7 @@ propertySchema.statics.findAvailable = function(filters = {}) {
   }
   if (filters.bedrooms) query.bedrooms = filters.bedrooms;
   if (filters.amenities && filters.amenities.length > 0) query.amenities = { $in: filters.amenities };
-  return this.find(query).populate('landlord', 'name email phone').sort({ featured: -1, listingDate: -1 });
+  return this.find(query).populate('landlord', 'firstName lastName email phone').sort({ featured: -1, listingDate: -1 });
 };
 
 propertySchema.statics.findByLandlord = function(landlordId) {

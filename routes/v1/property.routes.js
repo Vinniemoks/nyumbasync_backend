@@ -104,13 +104,14 @@ module.exports = [
     method: 'GET',
     path: '/:id',
     handler: [
+      authenticate(), // optional here: signed-in owners see more than the public
       ...validatePropertyId,
       asyncHandler(propertyController.getPropertyDetails)
     ],
     config: { source: 'property.routes' }
   },
 
-  // Generic list — used by all dashboards (GET /properties)
+  // Public list of available properties (GET /properties)
   {
     method: 'GET',
     path: '/',

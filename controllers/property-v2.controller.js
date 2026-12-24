@@ -7,6 +7,9 @@ const { Property, Contact, User, PropertyInterest } = require('../models');
 const escapeRegex = require('../utils/escape-regex');
 const logger = require('../utils/logger');
 const propertyNotificationService = require('../services/property-notification.service');
+const {
+  visibleTo, canViewProperty, seesAllProperties, isTenantOf, publicView, tenantView
+} = require('../utils/property-access');
 
 // Property-mutation authorization (assessment H7). Managers/admins/super_admins
 // may act on any property; a landlord/agent may only act on their own.
@@ -79,7 +82,7 @@ const normalizeHouses = (houses = []) => {
 };
 
 /**
- * Get all properties with filtering and pagination
+ * Get the signed-in user's properties with filtering and pagination
  * GET /api/v2/properties
  */
 exports.getAllProperties = async (req, res) => {
@@ -102,7 +105,8 @@ exports.getAllProperties = async (req, res) => {
       sortOrder = 'desc'
     } = req.query;
 
-    const query = {};
+    // $and keeps the access limit separate from the search's own $or.
+    const query = { $and: [visibleTo(req.user)] };
 
     // Apply filters
     if (status) query.status = status;
@@ -180,7 +184,9 @@ exports.getPropertyById = async (req, res) => {
       .populate('relatedContacts.contact', 'firstName lastName email phone primaryRole')
       .populate('transactionHistory');
 
-    if (!property) {
+    const full = property && canViewProperty(req.user, property);
+    // Same answer for "not yours" and "does not exist", so ids cannot be probed.
+    if (!property || (!full && !(await isTenantOf(req.user, property)))) {
       return res.status(404).json({
         success: false,
         error: 'Property not found'
@@ -189,7 +195,7 @@ exports.getPropertyById = async (req, res) => {
 
     res.json({
       success: true,
-      data: property
+      data: full ? property : tenantView(property, req.user)
     });
   } catch (error) {
     logger.error(`Error getting property: ${error.message}`);
@@ -389,12 +395,14 @@ exports.deleteProperty = async (req, res) => {
 exports.getAvailableProperties = async (req, res) => {
   try {
     const filters = buildAvailabilityFilters(req.query);
-    const properties = await Property.findAvailable(filters);
+    const properties = await Property.findAvailable(filters)
+      .where('listing.isListed')
+      .ne(false);
 
     res.json({
       success: true,
       count: properties.length,
-      data: properties
+      data: properties.map(publicView)
     });
   } catch (error) {
     logger.error(`Error getting available properties: ${error.message}`);
@@ -421,7 +429,7 @@ exports.getPublicProperties = async (req, res) => {
     res.json({
       success: true,
       count: properties.length,
-      data: properties
+      data: properties.map(publicView)
     });
   } catch (error) {
     logger.error(`Error getting public properties: ${error.message}`);
@@ -620,6 +628,13 @@ exports.markAsAvailable = async (req, res) => {
  */
 exports.getPropertiesByLandlord = async (req, res) => {
   try {
+    if (!seesAllProperties(req.user) && req.params.landlordId !== String(req.user._id)) {
+      return res.status(403).json({
+        success: false,
+        error: 'You can only view your own properties'
+      });
+    }
+
     const properties = await Property.findByLandlord(req.params.landlordId);
 
     res.json({
@@ -689,7 +704,7 @@ exports.getPublicPropertyById = async (req, res) => {
       'listing.isListed': true,
       status: 'available',
       isAvailable: true
-    }).populate('landlord', 'firstName lastName email');
+    }).populate('landlord', 'firstName lastName');
 
     if (!property) {
       return res.status(404).json({
@@ -702,7 +717,7 @@ exports.getPublicPropertyById = async (req, res) => {
 
     res.json({
       success: true,
-      data: property
+      data: publicView(property)
     });
   } catch (error) {
     logger.error(`Error getting public property: ${error.message}`);

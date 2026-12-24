@@ -14,11 +14,14 @@ router.get('/public', propertyController.getPublicProperties);
 router.get('/stats/areas', propertyController.getAreaStats);
 router.get('/stats/rent', propertyController.getRentStats);
 
-// CRUD routes
-router.get('/', propertyController.getAllProperties);
-router.get('/by-landlord/:landlordId', propertyController.getPropertiesByLandlord);
 router.get('/:id/public', propertyController.getPublicPropertyById);
-router.get('/:id', propertyController.getPropertyById);
+
+// Signed-in reads: full records, limited to what the user may see
+router.get('/', authMiddleware, propertyController.getAllProperties);
+router.get('/by-landlord/:landlordId', authMiddleware, propertyController.getPropertiesByLandlord);
+router.get('/:id', authMiddleware, propertyController.getPropertyById);
+
+// Create, update, delete
 router.post(
   '/',
   authMiddleware,

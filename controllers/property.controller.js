@@ -3,6 +3,7 @@ const Property = require('../models/property.model');
 const asyncHandler = require('express-async-handler');
 const { validateRentIncrease } = require('../utils/kenyanValidators');
 const { checkUsageLimitForUserId } = require('../services/subscription.service');
+const { canViewProperty, isTenantOf, publicView, tenantView } = require('../utils/property-access');
 
 // Shared guard: block assigning `agent` to a property if doing so would put
 // that agent over their subscription's active-listings limit. Only runs the
@@ -33,8 +34,8 @@ exports.getAvailableProperties = asyncHandler(async (req, res) => {
       }
     };
   }
-  const properties = await Property.findAvailable(filters);
-  res.json({ count: properties.length, properties });
+  const properties = await Property.findAvailable(filters).where('listing.isListed').ne(false);
+  res.json({ count: properties.length, properties: properties.map(publicView) });
 });
 
 exports.searchProperties = asyncHandler(async (req, res) => {
@@ -51,32 +52,25 @@ exports.searchProperties = asyncHandler(async (req, res) => {
       }
     };
   }
-  const properties = await Property.findAvailable(filters);
-  res.json({ count: properties.length, properties });
+  const properties = await Property.findAvailable(filters).where('listing.isListed').ne(false);
+  res.json({ count: properties.length, properties: properties.map(publicView) });
 });
 
-// RENAME FUNCTION: getProperty -> getPropertyDetails (to match route)
+// Owners and staff get the full record, tenants their own home, and anyone
+// else only what a public listing shows.
 exports.getPropertyDetails = asyncHandler(async (req, res) => {
-  const property = await Property.findById(req.params.id).populate('landlord', 'name phone');
-  if (!property) {
+  const property = await Property.findById(req.params.id).populate('landlord', 'firstName lastName email phone');
+  const isPublic = property && property.status === 'available' && property.isAvailable && property.listing?.isListed !== false;
+  let view = null;
+  if (property && canViewProperty(req.user, property)) view = (p) => p.toJSON();
+  else if (property && await isTenantOf(req.user, property)) view = (p) => tenantView(p, req.user);
+  else if (isPublic) view = publicView;
+  if (!view) {
     return res.status(404).json({ error: 'Property not found' });
   }
   await property.incrementViews();
   res.json({
-    ...property.toJSON(),
-    waterStatus: property.getWaterStatus()
-  });
-});
-
-// KEEP ORIGINAL FUNCTION NAME TOO (in case it's used elsewhere)
-exports.getProperty = asyncHandler(async (req, res) => {
-  const property = await Property.findById(req.params.id).populate('landlord', 'name phone');
-  if (!property) {
-    return res.status(404).json({ error: 'Property not found' });
-  }
-  await property.incrementViews();
-  res.json({
-    ...property.toJSON(),
+    ...view(property),
     waterStatus: property.getWaterStatus()
   });
 });
